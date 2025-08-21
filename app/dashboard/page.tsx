@@ -273,9 +273,9 @@ export default function DashboardPage() {
                         </div>
                       </div>
                       <Button asChild size="sm" className="w-full sm:w-auto">
-                        <Link href={`/tryout/${pkg.id}`}>
+                        <Link href={`/dashboard/paket/${pkg.packageId || pkg.id}`}>
                           <Play className="h-4 w-4 mr-2" />
-                          Mulai Kerjakan
+                          Lihat Sesi Tryout
                         </Link>
                       </Button>
                     </div>

@@ -44,9 +44,9 @@ export async function getUserById(id: string) {
 // Tryout functions
 export async function getTryoutHistory(userId: string) {
   const sql = `
-    SELECT tr.*, t.name as tryout_name, t.category
+    SELECT tr.*, ts.name as tryout_name, ts.description
     FROM tryout_results tr
-    JOIN tryouts t ON tr.tryout_id = t.id
+    JOIN tryout_sessions ts ON tr.session_id = ts.id
     WHERE tr.user_id = ?
     ORDER BY tr.completed_at DESC
   `
@@ -54,7 +54,7 @@ export async function getTryoutHistory(userId: string) {
   return await query(sql, params)
 }
 
-export async function getLeaderboard(tryoutId?: string) {
+export async function getLeaderboard(sessionId?: string) {
   let sql = `
     SELECT u.name, tr.tiu_score, tr.twk_score, tr.tkp_score, tr.total_score,
            ROW_NUMBER() OVER (ORDER BY tr.total_score DESC) as rank
@@ -63,9 +63,9 @@ export async function getLeaderboard(tryoutId?: string) {
   `
   const params: any[] = []
 
-  if (tryoutId) {
-    sql += " WHERE tr.tryout_id = ?"
-    params.push(tryoutId)
+  if (sessionId) {
+    sql += " WHERE tr.session_id = ?"
+    params.push(sessionId)
   }
 
   sql += " ORDER BY tr.total_score DESC LIMIT 100"
@@ -112,4 +112,30 @@ export async function getTransactions() {
     ORDER BY t.created_at DESC
   `
   return await query(sql)
+}
+
+// Get questions by session
+export async function getQuestionsBySession(sessionId: string) {
+  const sql = `
+    SELECT * FROM questions 
+    WHERE session_id = ? 
+    ORDER BY category, id
+  `
+  const params = [sessionId]
+  return await query(sql, params)
+}
+
+// Get tryout sessions by package
+export async function getTryoutSessionsByPackage(packageId: string) {
+  const sql = `
+    SELECT ts.*, 
+           (SELECT COUNT(*) FROM questions WHERE session_id = ts.id AND category = 'TWK') as twk_count,
+           (SELECT COUNT(*) FROM questions WHERE session_id = ts.id AND category = 'TIU') as tiu_count,
+           (SELECT COUNT(*) FROM questions WHERE session_id = ts.id AND category = 'TKP') as tkp_count
+    FROM tryout_sessions ts
+    WHERE ts.package_id = ? AND ts.status = 'active'
+    ORDER BY ts.created_at ASC
+  `
+  const params = [packageId]
+  return await query(sql, params)
 }
