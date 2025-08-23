@@ -38,10 +38,10 @@ export async function POST(request: NextRequest) {
       status
     } = body
 
-    // Buat sesi independen dengan package_id NULL
+    // Buat sesi independen tanpa package_id
     const result = await query(
-      `INSERT INTO sessions (package_id, name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status) 
-       VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sessions (name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status]
     )
 

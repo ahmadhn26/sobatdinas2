@@ -101,9 +101,14 @@ export default function AdminSessionsPage() {
       if (response.ok) {
         await loadSessions()
         resetForm()
+      } else {
+        const errorData = await response.json()
+        console.error("Error response:", errorData)
+        alert("Gagal menyimpan sesi: " + (errorData.error || "Unknown error"))
       }
     } catch (error) {
       console.error("Error saving session:", error)
+      alert("Gagal menyimpan sesi: " + error)
     }
   }
 
