@@ -6,13 +6,14 @@ const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "your-supabase-
 
 export const supabase = createClient(supabaseUrl, supabaseKey)
 
-// Database types
+// Database types - Updated structure: Packages → Sessions → Questions
 export interface User {
   id: string
   email: string
   name: string
   phone: string
   role: "user" | "admin"
+  status: "active" | "blocked"
   created_at: string
   updated_at: string
 }
@@ -20,21 +21,35 @@ export interface User {
 export interface Package {
   id: string
   name: string
-  slug: string
-  original_price: number
   price: number
+  discount_price: number
   features: string[]
+  session_count: number
   duration_months: number
-  tryout_count: number
-  is_popular: boolean
-  is_active: boolean
+  status: "active" | "inactive"
+  created_at: string
+}
+
+export interface Session {
+  id: string
+  package_id: string
+  name: string
+  description: string
+  duration_minutes: number
+  question_count: number
+  twk_count: number
+  tiu_count: number
+  tkp_count: number
+  order_number: number
+  status: "active" | "inactive"
   created_at: string
 }
 
 export interface Question {
   id: string
+  session_id: string
   category: "TWK" | "TIU" | "TKP"
-  sub_category: string
+  subcategory: string
   question_text: string
   option_a: string
   option_b: string
@@ -44,40 +59,24 @@ export interface Question {
   correct_answer: "A" | "B" | "C" | "D" | "E"
   explanation: string
   difficulty: "easy" | "medium" | "hard"
-  is_active: boolean
-  created_at: string
-}
-
-export interface TryoutSession {
-  id: string
-  name: string
-  description: string
-  duration_minutes: number
-  total_questions: number
-  twk_count: number
-  tiu_count: number
-  tkp_count: number
-  passing_grade_twk: number
-  passing_grade_tiu: number
-  passing_grade_tkp: number
-  is_active: boolean
+  order_number: number
   created_at: string
 }
 
 export interface UserAnswer {
   id: string
   user_id: string
-  tryout_session_id: string
+  session_id: string
   question_id: string
   selected_answer: "A" | "B" | "C" | "D" | "E" | null
   is_flagged: boolean
   answered_at: string
 }
 
-export interface TryoutResult {
+export interface SessionResult {
   id: string
   user_id: string
-  tryout_session_id: string
+  session_id: string
   twk_score: number
   tiu_score: number
   tkp_score: number
@@ -86,8 +85,17 @@ export interface TryoutResult {
   tiu_status: "LULUS" | "TIDAK LULUS"
   tkp_status: "LULUS" | "TIDAK LULUS"
   overall_status: "LULUS" | "TIDAK LULUS"
-  rank: number
+  rank_position: number
   completed_at: string
+}
+
+export interface UserPackage {
+  id: string
+  user_id: string
+  package_id: string
+  status: "active" | "expired"
+  expires_at: string
+  created_at: string
 }
 
 export interface Transaction {
@@ -97,10 +105,9 @@ export interface Transaction {
   amount: number
   payment_method: string
   payment_proof: string | null
-  status: "pending" | "verified" | "rejected"
-  verified_by: string | null
-  verified_at: string | null
+  status: "pending" | "approved" | "rejected"
   created_at: string
+  updated_at: string
 }
 
 // Database functions
@@ -136,13 +143,13 @@ export const db = {
     const { data, error } = await supabase
       .from("packages")
       .select("*")
-      .eq("is_active", true)
+      .eq("status", "active")
       .order("price", { ascending: true })
     return { data, error }
   },
 
-  async getPackageBySlug(slug: string) {
-    const { data, error } = await supabase.from("packages").select("*").eq("slug", slug).eq("is_active", true).single()
+  async getPackageById(id: string) {
+    const { data, error } = await supabase.from("packages").select("*").eq("id", id).eq("status", "active").single()
     return { data, error }
   },
 
@@ -156,18 +163,49 @@ export const db = {
     return { data, error }
   },
 
-  // Questions
-  async getQuestions(filters?: { category?: string; difficulty?: string }) {
-    let query = supabase.from("questions").select("*").eq("is_active", true)
+  // Sessions
+  async getSessionsByPackageId(packageId: string) {
+    const { data, error } = await supabase
+      .from("sessions")
+      .select("*")
+      .eq("package_id", packageId)
+      .eq("status", "active")
+      .order("order_number", { ascending: true })
+    return { data, error }
+  },
 
-    if (filters?.category) {
-      query = query.eq("category", filters.category)
-    }
-    if (filters?.difficulty) {
-      query = query.eq("difficulty", filters.difficulty)
-    }
+  async getSessionById(id: string) {
+    const { data, error } = await supabase.from("sessions").select("*").eq("id", id).single()
+    return { data, error }
+  },
 
-    const { data, error } = await query.order("created_at", { ascending: false })
+  async createSession(session: Omit<Session, "id" | "created_at">) {
+    const { data, error } = await supabase.from("sessions").insert([session]).select().single()
+    return { data, error }
+  },
+
+  async updateSession(id: string, updates: Partial<Session>) {
+    const { data, error } = await supabase.from("sessions").update(updates).eq("id", id).select().single()
+    return { data, error }
+  },
+
+  async deleteSession(id: string) {
+    const { data, error } = await supabase.from("sessions").update({ status: "inactive" }).eq("id", id)
+    return { data, error }
+  },
+
+  // Questions (110 per session)
+  async getQuestionsBySessionId(sessionId: string) {
+    const { data, error } = await supabase
+      .from("questions")
+      .select("*")
+      .eq("session_id", sessionId)
+      .order("order_number", { ascending: true })
+    return { data, error }
+  },
+
+  async getQuestionById(id: string) {
+    const { data, error } = await supabase.from("questions").select("*").eq("id", id).single()
     return { data, error }
   },
 
@@ -182,27 +220,12 @@ export const db = {
   },
 
   async deleteQuestion(id: string) {
-    const { data, error } = await supabase.from("questions").update({ is_active: false }).eq("id", id)
+    const { data, error } = await supabase.from("questions").delete().eq("id", id)
     return { data, error }
   },
 
-  // Tryout Sessions
-  async getTryoutSessions() {
-    const { data, error } = await supabase
-      .from("tryout_sessions")
-      .select("*")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-    return { data, error }
-  },
-
-  async getTryoutSessionById(id: string) {
-    const { data, error } = await supabase.from("tryout_sessions").select("*").eq("id", id).single()
-    return { data, error }
-  },
-
-  async createTryoutSession(session: Omit<TryoutSession, "id" | "created_at">) {
-    const { data, error } = await supabase.from("tryout_sessions").insert([session]).select().single()
+  async createBulkQuestions(questions: Omit<Question, "id" | "created_at">[]) {
+    const { data, error } = await supabase.from("questions").insert(questions).select()
     return { data, error }
   },
 
@@ -211,54 +234,75 @@ export const db = {
     const { data, error } = await supabase
       .from("user_answers")
       .upsert([{ ...answer, answered_at: new Date().toISOString() }], {
-        onConflict: "user_id,tryout_session_id,question_id",
+        onConflict: "user_id,session_id,question_id",
       })
       .select()
       .single()
     return { data, error }
   },
 
-  async getUserAnswers(userId: string, tryoutSessionId: string) {
+  async getUserAnswers(userId: string, sessionId: string) {
     const { data, error } = await supabase
       .from("user_answers")
       .select("*, questions(*)")
       .eq("user_id", userId)
-      .eq("tryout_session_id", tryoutSessionId)
+      .eq("session_id", sessionId)
     return { data, error }
   },
 
-  // Tryout Results
-  async saveTryoutResult(result: Omit<TryoutResult, "id">) {
-    const { data, error } = await supabase.from("tryout_results").insert([result]).select().single()
+  // Session Results
+  async saveSessionResult(result: Omit<SessionResult, "id">) {
+    const { data, error } = await supabase.from("session_results").insert([result]).select().single()
     return { data, error }
   },
 
-  async getTryoutResult(userId: string, tryoutSessionId: string) {
+  async getSessionResult(userId: string, sessionId: string) {
     const { data, error } = await supabase
-      .from("tryout_results")
-      .select("*, tryout_sessions(*)")
+      .from("session_results")
+      .select("*, sessions(*, packages(*))")
       .eq("user_id", userId)
-      .eq("tryout_session_id", tryoutSessionId)
+      .eq("session_id", sessionId)
       .single()
     return { data, error }
   },
 
-  async getUserTryoutHistory(userId: string) {
+  async getUserSessionHistory(userId: string) {
     const { data, error } = await supabase
-      .from("tryout_results")
-      .select("*, tryout_sessions(*)")
+      .from("session_results")
+      .select("*, sessions(*, packages(*))")
       .eq("user_id", userId)
       .order("completed_at", { ascending: false })
     return { data, error }
   },
 
-  async getLeaderboard(tryoutSessionId: string) {
+  async getSessionLeaderboard(sessionId: string) {
     const { data, error } = await supabase
-      .from("tryout_results")
+      .from("session_results")
       .select("*, users(name)")
-      .eq("tryout_session_id", tryoutSessionId)
+      .eq("session_id", sessionId)
       .order("total_score", { ascending: false })
       .limit(100)
+    return { data, error }
+  },
+
+  // User Packages
+  async getUserPackages(userId: string) {
+    const { data, error } = await supabase
+      .from("user_packages")
+      .select("*, packages(*)")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+    return { data, error }
+  },
+
+  async createUserPackage(userPackage: Omit<UserPackage, "id" | "created_at">) {
+    const { data, error } = await supabase.from("user_packages").insert([userPackage]).select().single()
+    return { data, error }
+  },
+
+  async updateUserPackage(id: string, updates: Partial<UserPackage>) {
+    const { data, error } = await supabase.from("user_packages").update(updates).eq("id", id).select().single()
     return { data, error }
   },
 
@@ -279,14 +323,69 @@ export const db = {
     return { data, error }
   },
 
-  async updateTransactionStatus(id: string, status: string, verifiedBy?: string) {
-    const updates: any = { status }
-    if (verifiedBy) {
-      updates.verified_by = verifiedBy
-      updates.verified_at = new Date().toISOString()
-    }
+  async updateTransactionStatus(id: string, status: string) {
+    const updates: any = { status, updated_at: new Date().toISOString() }
 
     const { data, error } = await supabase.from("transactions").update(updates).eq("id", id).select().single()
     return { data, error }
+  },
+
+  // Admin Helper Functions
+  async getPackageStats(packageId: string) {
+    // Get package with sessions count
+    const { data: packageData, error: packageError } = await supabase
+      .from("packages")
+      .select("*, sessions(count)")
+      .eq("id", packageId)
+      .single()
+
+    if (packageError) return { data: null, error: packageError }
+
+    // Get total questions count for all sessions in this package
+    const { data: questionsCount, error: questionsError } = await supabase
+      .from("questions")
+      .select("id, sessions!inner(package_id)")
+      .eq("sessions.package_id", packageId)
+
+    const totalQuestions = questionsCount?.length || 0
+
+    return {
+      data: {
+        ...packageData,
+        total_questions: totalQuestions,
+      },
+      error: null,
+    }
+  },
+
+  async getSessionStats(sessionId: string) {
+    // Get session with questions count
+    const { data: sessionData, error: sessionError } = await supabase
+      .from("sessions")
+      .select("*, questions(count), packages(*)")
+      .eq("id", sessionId)
+      .single()
+
+    if (sessionError) return { data: null, error: sessionError }
+
+    // Get questions breakdown by category
+    const { data: questionBreakdown, error: breakdownError } = await supabase
+      .from("questions")
+      .select("category")
+      .eq("session_id", sessionId)
+
+    const breakdown = {
+      TWK: questionBreakdown?.filter((q) => q.category === "TWK").length || 0,
+      TIU: questionBreakdown?.filter((q) => q.category === "TIU").length || 0,
+      TKP: questionBreakdown?.filter((q) => q.category === "TKP").length || 0,
+    }
+
+    return {
+      data: {
+        ...sessionData,
+        question_breakdown: breakdown,
+      },
+      error: null,
+    }
   },
 }
