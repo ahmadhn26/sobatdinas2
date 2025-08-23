@@ -134,3 +134,23 @@ INSERT INTO tryout_results (user_id, session_id, twk_score, tiu_score, tkp_score
 (2, 1, 80, 115, 157, 352, 'failed', '{"1": "A", "2": "B", "3": "C"}'),
 (3, 1, 85, 125, 180, 390, 'passed', '{"1": "A", "2": "B", "3": "C"}'),
 (3, 2, 90, 130, 185, 405, 'passed', '{"1": "A", "2": "B", "3": "C"}');
+
+
+-- Optional: Add package relationship to questions
+-- You can run this if you want to link questions to specific packages
+
+-- Option 1: Add package_id to questions table (if you want questions tied to specific packages)
+ALTER TABLE questions ADD COLUMN package_id INT NULL;
+ALTER TABLE questions ADD FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE SET NULL;
+
+-- Option 2: Create junction table for many-to-many relationship
+ CREATE TABLE package_questions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+   package_id INT NOT NULL,
+   question_id INT NOT NULL,
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE CASCADE,
+   FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE,
+   UNIQUE KEY unique_package_question (package_id, question_id) );
+
+
