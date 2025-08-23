@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: "Sobat Dinas - Platform Tryout SKD Terpercaya",
   description:
     "Tryout SKD terakurat dengan sistem CAT, soal HOTS terbaru, dan analisis mendalam untuk sukses CPNS & Sekolah Kedinasan.",
-    generator: 'v0.dev'
+    generator: 'v0.app'
 }
 
 export default function RootLayout({

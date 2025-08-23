@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -31,9 +30,9 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { toast } from "@/hooks/use-toast"
-import { Eye, Edit, Trash2, Plus } from "lucide-react"
+import { Eye, Edit, Trash2, Plus, ArrowLeft } from "lucide-react"
 
-export default function KontenPage() {
+export default function AdminKontenPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [activeTab, setActiveTab] = useState("paket")
   const [editingItem, setEditingItem] = useState<any>(null)
@@ -41,9 +40,7 @@ export default function KontenPage() {
   const [searchTerm, setSearchTerm] = useState("")
   const [filterKategori, setFilterKategori] = useState("all")
   const [filterTingkat, setFilterTingkat] = useState("all")
-  const [itemToDelete, setItemToDelete] = useState<any>(null)
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
-
+  const [selectedPackage, setSelectedPackage] = useState<any>(null)
   const [paketList, setPaketList] = useState([])
   const [soalList, setSoalList] = useState([])
   const [sesiList, setSesiList] = useState([])
@@ -53,293 +50,100 @@ export default function KontenPage() {
     loadData()
   }, [])
 
+  useEffect(() => {
+    if (activeTab === "soal") {
+      loadData()
+    }
+  }, [selectedPackage, activeTab])
+
   const loadData = async () => {
     try {
       setLoading(true)
+      const [paketResponse, soalResponse, sesiResponse] = await Promise.all([
+        fetch("/api/admin/packages"),
+        fetch(`/api/admin/questions${selectedPackage ? `?package_id=${selectedPackage.id}` : ""}`),
+        fetch("/api/admin/sessions"),
+      ])
 
-      // Load packages
-      const paketResponse = await fetch("/api/admin/packages")
-      if (paketResponse.ok) {
-        const paketData = await paketResponse.json()
-        setPaketList(paketData)
-      }
-
-      // Load questions
-      const soalResponse = await fetch("/api/admin/questions")
-      if (soalResponse.ok) {
-        const soalData = await soalResponse.json()
-        setSoalList(soalData)
-      }
-
-      // Load sessions
-      const sesiResponse = await fetch("/api/admin/sessions")
-      if (sesiResponse.ok) {
-        const sesiData = await sesiResponse.json()
-        setSesiList(sesiData)
-      }
+      if (paketResponse.ok) setPaketList(await paketResponse.json())
+      if (soalResponse.ok) setSoalList(await soalResponse.json())
+      if (sesiResponse.ok) setSesiList(await sesiResponse.json())
     } catch (error) {
       console.error("Error loading data:", error)
-      toast({
-        title: "Error",
-        description: "Gagal memuat data dari database",
-        variant: "destructive",
-      })
+      toast({ title: "Error", description: "Gagal memuat data dari database", variant: "destructive" })
     } finally {
       setLoading(false)
     }
   }
 
-  // Handlers for Paket Tryout
-  const handleAddPaket = () => {
-    setEditingItem(null)
-    setIsDialogOpen(true)
-  }
-
-  const handleEditPaket = (paket: any) => {
-    setEditingItem(paket)
-    setIsDialogOpen(true)
-  }
-
-  const handleDeletePaket = (id: number) => {
-    toast({
-      title: "Paket Dihapus",
-      description: "Paket tryout berhasil dihapus dari sistem.",
-    })
-  }
-
-  const handleSavePaket = () => {
-    toast({
-      title: editingItem ? "Paket Diperbarui" : "Paket Ditambahkan",
-      description: editingItem ? "Paket tryout berhasil diperbarui." : "Paket tryout baru berhasil ditambahkan.",
-    })
-    setIsDialogOpen(false)
-    setEditingItem(null)
-  }
-
-  // Handlers for Bank Soal
-  const handleViewSoal = (soal: any) => {
-    setViewingItem(soal)
-  }
-
-  const handleAddSoal = () => {
-    setEditingItem({
-      id: null,
-      soal: "",
-      kategori: "TIU",
-      subMateri: "",
-      tingkat: "Mudah",
-      jawaban: "A",
-      pembahasan: "",
-      pilihanA: "",
-      pilihanB: "",
-      pilihanC: "",
-      pilihanD: "",
-      pilihanE: "",
-    })
-    setIsDialogOpen(true)
-  }
-
-  const handleEditSoal = (soal: any) => {
-    setEditingItem({
-      ...soal,
-      pilihanA: "Pilihan A",
-      pilihanB: "Pilihan B",
-      pilihanC: "Pilihan C",
-      pilihanD: "Pilihan D",
-      pilihanE: "Pilihan E",
-    })
-    setIsDialogOpen(true)
-  }
-
-  const handleSaveSoal = (formData: any) => {
-    if (editingItem?.id) {
-      setSoalList((prev) => prev.map((soal) => (soal.id === editingItem.id ? { ...editingItem, ...formData } : soal)))
-    } else {
-      const newSoal = {
-        id: Date.now(),
-        ...formData,
-      }
-      setSoalList((prev) => [...prev, newSoal])
-    }
-
-    toast({
-      title: editingItem?.id ? "Soal Diperbarui" : "Soal Ditambahkan",
-      description: editingItem?.id ? "Soal berhasil diperbarui." : "Soal baru berhasil ditambahkan.",
-    })
-    setIsDialogOpen(false)
-    setEditingItem(null)
-  }
-
-  const handleAddSesi = () => {
-    setEditingItem({
-      id: null,
-      nama: "",
-      jumlahSoal: 110,
-      status: "Draft",
-      peserta: 0,
-      deskripsi: "",
-      durasi: 100,
-    })
-    setIsDialogOpen(true)
-  }
-
-  const handleEditSesi = (sesi: any) => {
-    setEditingItem(sesi)
-    setIsDialogOpen(true)
-  }
-
-  const handleSaveSesi = (formData: any) => {
-    if (editingItem?.id) {
-      setSesiList((prev) => prev.map((sesi) => (sesi.id === editingItem.id ? { ...editingItem, ...formData } : sesi)))
-    } else {
-      const newSesi = {
-        id: Date.now(),
-        peserta: 0,
-        ...formData,
-      }
-      setSesiList((prev) => [...prev, newSesi])
-    }
-
-    toast({
-      title: editingItem?.id ? "Sesi Diperbarui" : "Sesi Ditambahkan",
-      description: editingItem?.id ? "Sesi tryout berhasil diperbarui." : "Sesi tryout baru berhasil ditambahkan.",
-    })
-    setIsDialogOpen(false)
-    setEditingItem(null)
-  }
-
-  const handleDeleteConfirm = (item: any, type: string) => {
-    setItemToDelete({ ...item, type })
-    setIsDeleteDialogOpen(true)
-  }
-
-  const handleDeleteExecute = () => {
-    if (itemToDelete?.type === "soal") {
-      setSoalList((prev) => prev.filter((soal) => soal.id !== itemToDelete.id))
-      toast({
-        title: "Soal Dihapus",
-        description: "Soal berhasil dihapus dari bank soal.",
-      })
-    } else if (itemToDelete?.type === "sesi") {
-      setSesiList((prev) => prev.filter((sesi) => sesi.id !== itemToDelete.id))
-      toast({
-        title: "Sesi Dihapus",
-        description: "Sesi tryout berhasil dihapus.",
-      })
-    }
-    setIsDeleteDialogOpen(false)
-    setItemToDelete(null)
-  }
-
-  const handleDeleteSesi = (id: number) => {
-    toast({
-      title: "Sesi Dihapus",
-      description: "Sesi tryout berhasil dihapus.",
-    })
-  }
-
-  // Filter functions
-  const filteredBankSoal = soalList.filter((soal) => {
-    const matchesSearch = soal.soal.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesKategori = filterKategori === "all" || soal.kategori === filterKategori
-    const matchesTingkat = filterTingkat === "all" || soal.tingkat === filterTingkat
-    return matchesSearch && matchesKategori && matchesTingkat
-  })
-
-  // Filter functions
-  const filteredSoal = soalList.filter((soal) => {
-    const matchesSearch = soal.soal.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesKategori = filterKategori === "all" || soal.kategori === filterKategori
-    const matchesTingkat = filterTingkat === "all" || soal.tingkat === filterTingkat
-    return matchesSearch && matchesKategori && matchesTingkat
-  })
-
   const handleSave = async (formData: any) => {
     try {
-      let endpoint = ""
-      let method = "POST"
+      let response
+      const isEdit = editingItem?.id
+      const method = isEdit ? "PUT" : "POST"
+      const body = isEdit ? { ...formData, id: editingItem.id } : formData
 
       if (activeTab === "paket") {
-        endpoint = "/api/admin/packages"
-        if (editingItem) {
-          endpoint += `/${editingItem.id}`
-          method = "PUT"
-        }
-      } else if (activeTab === "bank-soal") {
-        endpoint = "/api/admin/questions"
-        if (editingItem) {
-          endpoint += `/${editingItem.id}`
-          method = "PUT"
-        }
+        response = await fetch("/api/admin/packages", {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      } else if (activeTab === "soal") {
+        response = await fetch("/api/admin/questions", {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
       } else if (activeTab === "sesi") {
-        endpoint = "/api/admin/sessions"
-        if (editingItem) {
-          endpoint += `/${editingItem.id}`
-          method = "PUT"
-        }
+        response = await fetch("/api/admin/sessions", {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
       }
 
-      const response = await fetch(endpoint, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
-      })
-
-      if (response.ok) {
-        toast({
-          title: "Berhasil",
-          description: `${editingItem ? "Mengupdate" : "Menambah"} data berhasil`,
-        })
+      if (response?.ok) {
+        toast({ title: "Berhasil", description: isEdit ? "Data berhasil diperbarui" : "Data berhasil ditambahkan" })
         setIsDialogOpen(false)
         setEditingItem(null)
-        loadData() // Reload data from database
+        loadData()
       } else {
-        throw new Error("Failed to save")
+        throw new Error("Failed to save data")
       }
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Gagal menyimpan data",
-        variant: "destructive",
-      })
+      console.error("Error saving data:", error)
+      toast({ title: "Error", description: "Gagal menyimpan data", variant: "destructive" })
     }
   }
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: number, type: string) => {
     try {
-      let endpoint = ""
-
-      if (activeTab === "paket") {
-        endpoint = `/api/admin/packages/${id}`
-      } else if (activeTab === "bank-soal") {
-        endpoint = `/api/admin/questions/${id}`
-      } else if (activeTab === "sesi") {
-        endpoint = `/api/admin/sessions/${id}`
-      }
-
-      const response = await fetch(endpoint, {
+      const endpoints = { paket: "/api/admin/packages", soal: "/api/admin/questions", sesi: "/api/admin/sessions" }
+      const response = await fetch(endpoints[type], {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
       })
 
       if (response.ok) {
-        toast({
-          title: "Berhasil",
-          description: "Data berhasil dihapus",
-        })
-        loadData() // Reload data from database
+        toast({ title: "Berhasil", description: `${type} berhasil dihapus` })
+        loadData()
       } else {
-        throw new Error("Failed to delete")
+        throw new Error(`Failed to delete ${type}`)
       }
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Gagal menghapus data",
-        variant: "destructive",
-      })
+      console.error(`Error deleting ${type}:`, error)
+      toast({ title: "Error", description: `Gagal menghapus ${type}`, variant: "destructive" })
     }
   }
+
+  const filteredBankSoal = soalList.filter((soal: any) => {
+    const matchesSearch = soal?.question_text?.toLowerCase().includes(searchTerm.toLowerCase()) || false
+    const matchesKategori = filterKategori === "all" || soal?.category === filterKategori
+    const matchesTingkat = filterTingkat === "all" || soal?.difficulty === filterTingkat
+    return matchesSearch && matchesKategori && matchesTingkat
+  })
 
   if (loading) {
     return (
@@ -365,7 +169,7 @@ export default function KontenPage() {
             <TabsTrigger value="paket" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">
               Paket Tryout
             </TabsTrigger>
-            <TabsTrigger value="bank-soal" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">
+            <TabsTrigger value="soal" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">
               Bank Soal
             </TabsTrigger>
             <TabsTrigger value="sesi" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">
@@ -420,14 +224,27 @@ export default function KontenPage() {
                     <Card key={paket.id} className="border border-gray-200 hover:shadow-md transition-shadow">
                       <CardContent className="p-4">
                         <div className="flex justify-between items-start mb-3">
-                          <h3 className="font-semibold text-gray-900">{paket.nama}</h3>
-                          <Badge variant={paket.status === "Aktif" ? "default" : "secondary"}>{paket.status}</Badge>
+                          <h3 className="font-semibold text-gray-900">{paket.name}</h3>
+                          <Badge variant={paket.status === "active" ? "default" : "secondary"}>{paket.status}</Badge>
                         </div>
-                        <p className="text-2xl font-bold text-blue-600 mb-2">
-                          Rp {paket.harga?.toLocaleString("id-ID")}
-                        </p>
-                        <p className="text-sm text-gray-600 mb-3">{paket.fitur}</p>
-                        <p className="text-sm text-gray-500 mb-4">Terjual: {paket.terjual || 0}</p>
+                        <div className="mb-2">
+                          {paket.discount_price ? (
+                            <div>
+                              <p className="text-lg text-gray-500 line-through">
+                                Rp {paket.price?.toLocaleString("id-ID")}
+                              </p>
+                              <p className="text-2xl font-bold text-blue-600">
+                                Rp {paket.discount_price?.toLocaleString("id-ID")}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-2xl font-bold text-blue-600">
+                              Rp {paket.price?.toLocaleString("id-ID")}
+                            </p>
+                          )}
+                        </div>
+                        <p className="text-sm text-gray-600 mb-3">{paket.features}</p>
+                        <p className="text-sm text-gray-500 mb-4">Terjual: {paket.sold_count || 0}</p>
                         <div className="flex gap-2">
                           <Button size="sm" variant="outline" onClick={() => setViewingItem(paket)} className="flex-1">
                             <Eye className="h-3 w-3 mr-1" />
@@ -459,14 +276,14 @@ export default function KontenPage() {
                               <AlertDialogHeader>
                                 <AlertDialogTitle className="text-red-600">Hapus Paket</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  Apakah Anda yakin ingin menghapus paket "{paket.nama}"? Tindakan ini tidak dapat
+                                  Apakah Anda yakin ingin menghapus paket "{paket.name}"? Tindakan ini tidak dapat
                                   dibatalkan.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Batal</AlertDialogCancel>
                                 <AlertDialogAction
-                                  onClick={() => handleDelete(paket.id)}
+                                  onClick={() => handleDelete(paket.id, "paket")}
                                   className="bg-red-600 hover:bg-red-700"
                                 >
                                   Hapus
@@ -484,161 +301,192 @@ export default function KontenPage() {
           </TabsContent>
 
           {/* Bank Soal Tab */}
-          <TabsContent value="bank-soal">
+          <TabsContent value="soal">
             <Card className="bg-white shadow-lg border-0">
               <CardHeader className="bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-t-lg">
                 <div className="flex justify-between items-center">
                   <div>
                     <CardTitle className="text-xl">Bank Soal</CardTitle>
-                    <CardDescription className="text-green-100">Kelola koleksi soal tryout SKD</CardDescription>
+                    <CardDescription className="text-green-100">
+                      {selectedPackage ? `Soal untuk ${selectedPackage.name}` : "Pilih paket untuk melihat soal"}
+                    </CardDescription>
                   </div>
-                  <Dialog open={isDialogOpen && activeTab === "bank-soal"} onOpenChange={setIsDialogOpen}>
-                    <DialogTrigger asChild>
+                  <div className="flex gap-2">
+                    {selectedPackage && (
                       <Button
+                        variant="outline"
                         className="bg-white text-green-600 hover:bg-green-50"
-                        onClick={() => {
-                          setEditingItem(null)
-                          setIsDialogOpen(true)
-                        }}
+                        onClick={() => setSelectedPackage(null)}
                       >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Tambah Soal
+                        <ArrowLeft className="h-4 w-4 mr-2" />
+                        Kembali ke Paket
                       </Button>
-                    </DialogTrigger>
-                    <DialogContent className="bg-white max-w-2xl max-h-[90vh] overflow-y-auto">
-                      <DialogHeader className="bg-green-600 text-white p-4 -m-6 mb-4 rounded-t-lg">
-                        <DialogTitle>{editingItem ? "Edit" : "Tambah"} Soal</DialogTitle>
-                        <DialogDescription className="text-green-100">
-                          {editingItem ? "Update" : "Buat"} soal baru untuk bank soal
-                        </DialogDescription>
-                      </DialogHeader>
-                      <SoalForm
-                        item={editingItem}
-                        onSave={handleSave}
-                        onCancel={() => {
-                          setIsDialogOpen(false)
-                          setEditingItem(null)
-                        }}
-                      />
-                    </DialogContent>
-                  </Dialog>
+                    )}
+                    {selectedPackage && (
+                      <Dialog open={isDialogOpen && activeTab === "soal"} onOpenChange={setIsDialogOpen}>
+                        <DialogTrigger asChild>
+                          <Button
+                            className="bg-white text-green-600 hover:bg-green-50"
+                            onClick={() => {
+                              setEditingItem(null)
+                              setIsDialogOpen(true)
+                            }}
+                          >
+                            <Plus className="h-4 w-4 mr-2" />
+                            Tambah Soal
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent className="bg-white max-w-2xl max-h-[90vh] overflow-y-auto">
+                          <DialogHeader className="bg-green-600 text-white p-4 -m-6 mb-4 rounded-t-lg">
+                            <DialogTitle>{editingItem ? "Edit" : "Tambah"} Soal</DialogTitle>
+                            <DialogDescription className="text-green-100">
+                              {editingItem ? "Update" : "Buat"} soal untuk {selectedPackage.name}
+                            </DialogDescription>
+                          </DialogHeader>
+                          <SoalForm
+                            item={editingItem}
+                            packages={paketList}
+                            selectedPackage={selectedPackage}
+                            onSave={handleSave}
+                            onCancel={() => {
+                              setIsDialogOpen(false)
+                              setEditingItem(null)
+                            }}
+                          />
+                        </DialogContent>
+                      </Dialog>
+                    )}
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="p-6">
-                <div className="flex gap-4 mb-6">
-                  <div className="flex-1">
-                    <Input
-                      placeholder="Cari soal..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full"
-                    />
+                {!selectedPackage ? (
+                  <div>
+                    <h3 className="text-lg font-semibold mb-4">Pilih Paket Tryout</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {paketList.map((paket: any) => (
+                        <Card
+                          key={paket.id}
+                          className="border border-gray-200 hover:shadow-md transition-shadow cursor-pointer"
+                          onClick={() => setSelectedPackage(paket)}
+                        >
+                          <CardContent className="p-4">
+                            <h4 className="font-semibold text-lg mb-2">{paket.name}</h4>
+                            <p className="text-sm text-gray-600 mb-2">Rp {paket.price?.toLocaleString("id-ID")}</p>
+                            <p className="text-xs text-gray-500">Klik untuk melihat soal</p>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
                   </div>
-                  <Select value={filterKategori} onValueChange={setFilterKategori}>
-                    <SelectTrigger className="w-40">
-                      <SelectValue placeholder="Kategori" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="TWK">TWK</SelectItem>
-                      <SelectItem value="TIU">TIU</SelectItem>
-                      <SelectItem value="TKP">TKP</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={filterTingkat} onValueChange={setFilterTingkat}>
-                    <SelectTrigger className="w-40">
-                      <SelectValue placeholder="Tingkat" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="Mudah">Mudah</SelectItem>
-                      <SelectItem value="Sedang">Sedang</SelectItem>
-                      <SelectItem value="Sulit">Sulit</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-4">
-                  {soalList
-                    .filter((soal: any) => {
-                      const matchSearch = soal.soal?.toLowerCase().includes(searchTerm.toLowerCase())
-                      const matchKategori = filterKategori === "all" || soal.kategori === filterKategori
-                      const matchTingkat = filterTingkat === "all" || soal.tingkat === filterTingkat
-                      return matchSearch && matchKategori && matchTingkat
-                    })
-                    .map((soal: any) => (
-                      <Card key={soal.id} className="border border-gray-200 hover:shadow-md transition-shadow">
-                        <CardContent className="p-4">
-                          <div className="flex justify-between items-start mb-3">
-                            <div className="flex gap-2">
-                              <Badge variant="outline" className="text-xs">
-                                {soal.kategori}
-                              </Badge>
-                              <Badge
-                                variant={
-                                  soal.tingkat === "Mudah"
-                                    ? "default"
-                                    : soal.tingkat === "Sedang"
-                                      ? "secondary"
-                                      : "destructive"
-                                }
-                                className="text-xs"
-                              >
-                                {soal.tingkat}
-                              </Badge>
-                            </div>
-                            <div className="flex gap-2">
-                              <Button size="sm" variant="outline" onClick={() => setViewingItem(soal)}>
-                                <Eye className="h-3 w-3 mr-1" />
-                                Lihat
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setEditingItem(soal)
-                                  setIsDialogOpen(true)
-                                }}
-                              >
-                                <Edit className="h-3 w-3 mr-1" />
-                                Edit
-                              </Button>
-                              <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="text-red-600 hover:text-red-700 bg-transparent"
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent className="bg-white">
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle className="text-red-600">Hapus Soal</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                      Apakah Anda yakin ingin menghapus soal ini? Tindakan ini tidak dapat dibatalkan.
-                                    </AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter>
-                                    <AlertDialogCancel>Batal</AlertDialogCancel>
-                                    <AlertDialogAction
-                                      onClick={() => handleDeleteConfirm(soal, "soal")}
-                                      className="bg-red-600 hover:bg-red-700"
+                ) : (
+                  <div>
+                    <div className="flex gap-4 mb-6">
+                      <Input
+                        placeholder="Cari soal..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="flex-1"
+                      />
+                      <Select value={filterKategori} onValueChange={setFilterKategori}>
+                        <SelectTrigger className="w-40">
+                          <SelectValue placeholder="Kategori" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Semua</SelectItem>
+                          <SelectItem value="TWK">TWK</SelectItem>
+                          <SelectItem value="TIU">TIU</SelectItem>
+                          <SelectItem value="TKP">TKP</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select value={filterTingkat} onValueChange={setFilterTingkat}>
+                        <SelectTrigger className="w-40">
+                          <SelectValue placeholder="Tingkat" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Semua</SelectItem>
+                          <SelectItem value="easy">Mudah</SelectItem>
+                          <SelectItem value="medium">Sedang</SelectItem>
+                          <SelectItem value="hard">Sulit</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-4">
+                      {filteredBankSoal.map((soal: any) => (
+                        <Card key={soal.id} className="border border-gray-200 hover:shadow-md transition-shadow">
+                          <CardContent className="p-4">
+                            <div className="flex justify-between items-start mb-3">
+                              <div className="flex gap-2">
+                                <Badge variant="outline" className="text-xs">
+                                  {soal.category}
+                                </Badge>
+                                <Badge
+                                  variant={
+                                    soal.difficulty === "easy"
+                                      ? "default"
+                                      : soal.difficulty === "medium"
+                                        ? "secondary"
+                                        : "destructive"
+                                  }
+                                  className="text-xs"
+                                >
+                                  {soal.difficulty}
+                                </Badge>
+                              </div>
+                              <div className="flex gap-2">
+                                <Button size="sm" variant="outline" onClick={() => setViewingItem(soal)}>
+                                  <Eye className="h-3 w-3 mr-1" />
+                                  Lihat
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setEditingItem(soal)
+                                    setIsDialogOpen(true)
+                                  }}
+                                >
+                                  <Edit className="h-3 w-3 mr-1" />
+                                  Edit
+                                </Button>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="text-red-600 hover:text-red-700 bg-transparent"
                                     >
-                                      Hapus
-                                    </AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
+                                      <Trash2 className="h-3 w-3" />
+                                    </Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent className="bg-white">
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle className="text-red-600">Hapus Soal</AlertDialogTitle>
+                                      <AlertDialogDescription>
+                                        Apakah Anda yakin ingin menghapus soal ini? Tindakan ini tidak dapat dibatalkan.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                      <AlertDialogCancel>Batal</AlertDialogCancel>
+                                      <AlertDialogAction
+                                        onClick={() => handleDelete(soal.id, "soal")}
+                                        className="bg-red-600 hover:bg-red-700"
+                                      >
+                                        Hapus
+                                      </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+                              </div>
                             </div>
-                          </div>
-                          <p className="text-sm text-gray-600 mb-2">{soal.subMateri}</p>
-                          <p className="text-gray-900 line-clamp-2">{soal.soal}</p>
-                        </CardContent>
-                      </Card>
-                    ))}
-                </div>
+                            <p className="text-sm text-gray-600 mb-2">{soal.subcategory}</p>
+                            <p className="text-gray-900 line-clamp-2">{soal.question_text}</p>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -690,10 +538,12 @@ export default function KontenPage() {
                     <Card key={sesi.id} className="border border-gray-200 hover:shadow-md transition-shadow">
                       <CardContent className="p-4">
                         <div className="flex justify-between items-start mb-3">
-                          <h3 className="font-semibold text-gray-900">{sesi.nama}</h3>
-                          <Badge variant={sesi.status === "Aktif" ? "default" : "secondary"}>{sesi.status}</Badge>
+                          <h3 className="font-semibold text-gray-900">{sesi.name}</h3>
+                          <Badge variant={sesi.status === "active" ? "default" : "secondary"}>{sesi.status}</Badge>
                         </div>
-                        <p className="text-sm text-gray-600 mb-2">Soal: {sesi.jumlahSoal}</p>
+                        <p className="text-sm text-gray-600 mb-2">Soal TWK: {sesi.twk_count}</p>
+                        <p className="text-sm text-gray-600 mb-2">Soal TIU: {sesi.tiu_count}</p>
+                        <p className="text-sm text-gray-600 mb-2">Soal TKP: {sesi.tkp_count}</p>
                         <p className="text-sm text-gray-500 mb-4">Peserta: {sesi.peserta || 0}</p>
                         <div className="flex gap-2">
                           <Button size="sm" variant="outline" onClick={() => setViewingItem(sesi)} className="flex-1">
@@ -726,14 +576,14 @@ export default function KontenPage() {
                               <AlertDialogHeader>
                                 <AlertDialogTitle className="text-red-600">Hapus Sesi</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  Apakah Anda yakin ingin menghapus sesi "{sesi.nama}"? Tindakan ini tidak dapat
+                                  Apakah Anda yakin ingin menghapus sesi "{sesi.name}"? Tindakan ini tidak dapat
                                   dibatalkan.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Batal</AlertDialogCancel>
                                 <AlertDialogAction
-                                  onClick={() => handleDeleteConfirm(sesi, "sesi")}
+                                  onClick={() => handleDelete(sesi.id, "sesi")}
                                   className="bg-red-600 hover:bg-red-700"
                                 >
                                   Hapus
@@ -757,7 +607,7 @@ export default function KontenPage() {
             <DialogContent className="bg-white max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader className="bg-gray-100 p-4 -m-6 mb-4 rounded-t-lg">
                 <DialogTitle>
-                  Detail {activeTab === "paket" ? "Paket" : activeTab === "bank-soal" ? "Soal" : "Sesi"}
+                  Detail {activeTab === "paket" ? "Paket" : activeTab === "soal" ? "Soal" : "Sesi"}
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
@@ -765,51 +615,53 @@ export default function KontenPage() {
                   <>
                     <div>
                       <Label className="font-semibold">Nama Paket</Label>
-                      <p className="text-gray-900">{viewingItem.nama}</p>
+                      <p className="text-gray-900">{viewingItem.name}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Harga</Label>
-                      <p className="text-gray-900">Rp {viewingItem.harga?.toLocaleString("id-ID")}</p>
+                      <p className="text-gray-900">Rp {viewingItem.price?.toLocaleString("id-ID")}</p>
                     </div>
+                    {viewingItem.discount_price && (
+                      <div>
+                        <Label className="font-semibold">Harga Diskon</Label>
+                        <p className="text-gray-900">Rp {viewingItem.discount_price?.toLocaleString("id-ID")}</p>
+                      </div>
+                    )}
                     <div>
                       <Label className="font-semibold">Fitur</Label>
-                      <p className="text-gray-900">{viewingItem.fitur}</p>
+                      <p className="text-gray-900">{viewingItem.features}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Status</Label>
                       <p className="text-gray-900">{viewingItem.status}</p>
                     </div>
-                    <div>
-                      <Label className="font-semibold">Terjual</Label>
-                      <p className="text-gray-900">{viewingItem.terjual || 0}</p>
-                    </div>
                   </>
                 )}
-                {activeTab === "bank-soal" && (
+                {activeTab === "soal" && (
                   <>
                     <div>
                       <Label className="font-semibold">Kategori</Label>
-                      <p className="text-gray-900">{viewingItem.kategori}</p>
+                      <p className="text-gray-900">{viewingItem.category}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Sub Materi</Label>
-                      <p className="text-gray-900">{viewingItem.subMateri}</p>
+                      <p className="text-gray-900">{viewingItem.subcategory}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Tingkat Kesulitan</Label>
-                      <p className="text-gray-900">{viewingItem.tingkat}</p>
+                      <p className="text-gray-900">{viewingItem.difficulty}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Soal</Label>
-                      <p className="text-gray-900">{viewingItem.soal}</p>
+                      <p className="text-gray-900">{viewingItem.question_text}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Jawaban Benar</Label>
-                      <p className="text-gray-900">{viewingItem.jawaban}</p>
+                      <p className="text-gray-900">{viewingItem.correct_answer}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Pembahasan</Label>
-                      <p className="text-gray-900">{viewingItem.pembahasan}</p>
+                      <p className="text-gray-900">{viewingItem.explanation}</p>
                     </div>
                   </>
                 )}
@@ -817,44 +669,34 @@ export default function KontenPage() {
                   <>
                     <div>
                       <Label className="font-semibold">Nama Sesi</Label>
-                      <p className="text-gray-900">{viewingItem.nama}</p>
+                      <p className="text-gray-900">{viewingItem.name}</p>
                     </div>
                     <div>
-                      <Label className="font-semibold">Jumlah Soal</Label>
-                      <p className="text-gray-900">{viewingItem.jumlahSoal}</p>
+                      <Label className="font-semibold">Deskripsi</Label>
+                      <p className="text-gray-900">{viewingItem.description}</p>
+                    </div>
+                    <div>
+                      <Label className="font-semibold">Durasi (Menit)</Label>
+                      <p className="text-gray-900">{viewingItem.duration_minutes}</p>
+                    </div>
+                    <div>
+                      <Label className="font-semibold">Jumlah Soal TWK</Label>
+                      <p className="text-gray-900">{viewingItem.twk_count}</p>
+                    </div>
+                    <div>
+                      <Label className="font-semibold">Jumlah Soal TIU</Label>
+                      <p className="text-gray-900">{viewingItem.tiu_count}</p>
+                    </div>
+                    <div>
+                      <Label className="font-semibold">Jumlah Soal TKP</Label>
+                      <p className="text-gray-900">{viewingItem.tkp_count}</p>
                     </div>
                     <div>
                       <Label className="font-semibold">Status</Label>
                       <p className="text-gray-900">{viewingItem.status}</p>
                     </div>
-                    <div>
-                      <Label className="font-semibold">Peserta</Label>
-                      <p className="text-gray-900">{viewingItem.peserta || 0}</p>
-                    </div>
                   </>
                 )}
-              </div>
-            </DialogContent>
-          </Dialog>
-        )}
-
-        {/* Delete Dialog */}
-        {isDeleteDialogOpen && (
-          <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-            <DialogContent className="bg-white max-w-md">
-              <DialogHeader className="bg-red-600 text-white p-4 -m-6 mb-4 rounded-t-lg">
-                <DialogTitle>Hapus Data</DialogTitle>
-                <DialogDescription>
-                  Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="flex gap-2 pt-4">
-                <Button type="button" variant="outline" onClick={handleDeleteExecute} className="flex-1 bg-transparent">
-                  Hapus
-                </Button>
-                <Button type="button" onClick={() => setIsDeleteDialogOpen(false)} className="flex-1">
-                  Batal
-                </Button>
               </div>
             </DialogContent>
           </Dialog>
@@ -864,47 +706,66 @@ export default function KontenPage() {
   )
 }
 
-// Form Components
-function PaketForm({ item, onSave, onCancel }: any) {
+const PaketForm = ({ item, onSave }: { item?: any; onSave: (data: any) => void }) => {
   const [formData, setFormData] = useState({
-    nama: item?.nama || "",
-    harga: item?.harga || "",
-    fitur: item?.fitur || "",
-    status: item?.status || "Aktif",
+    name: item?.name || "",
+    price: item?.price || 0,
+    discount_price: item?.discount_price || "",
+    features: item?.features || [],
+    status: item?.status || "active",
   })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    onSave(formData)
+    const submitData = {
+      ...formData,
+      price: Number(formData.price),
+      discount_price: formData.discount_price ? Number(formData.discount_price) : null,
+      features: Array.isArray(formData.features) ? formData.features : [formData.features].filter(Boolean),
+    }
+    onSave(submitData)
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <Label htmlFor="nama">Nama Paket</Label>
+        <Label htmlFor="name">Nama Paket</Label>
         <Input
-          id="nama"
-          value={formData.nama}
-          onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+          id="name"
+          value={formData.name}
+          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           required
         />
       </div>
       <div>
-        <Label htmlFor="harga">Harga</Label>
+        <Label htmlFor="price">Harga</Label>
         <Input
-          id="harga"
+          id="price"
           type="number"
-          value={formData.harga}
-          onChange={(e) => setFormData({ ...formData, harga: Number.parseInt(e.target.value) })}
+          value={formData.price}
+          onChange={(e) => setFormData({ ...formData, price: Number.parseInt(e.target.value) })}
           required
         />
       </div>
       <div>
-        <Label htmlFor="fitur">Fitur</Label>
+        <Label htmlFor="discount_price">Harga Diskon (Opsional)</Label>
+        <Input
+          id="discount_price"
+          type="number"
+          value={formData.discount_price}
+          onChange={(e) =>
+            setFormData({ ...formData, discount_price: e.target.value ? Number.parseInt(e.target.value) : "" })
+          }
+          placeholder="Kosongkan jika tidak ada diskon"
+        />
+      </div>
+      <div>
+        <Label htmlFor="features">Fitur (pisahkan dengan koma)</Label>
         <Textarea
-          id="fitur"
-          value={formData.fitur}
-          onChange={(e) => setFormData({ ...formData, fitur: e.target.value })}
+          id="features"
+          value={Array.isArray(formData.features) ? formData.features.join(", ") : formData.features}
+          onChange={(e) => setFormData({ ...formData, features: e.target.value.split(",").map((f) => f.trim()) })}
+          placeholder="Contoh: 5x Tryout SKD Premium, Masa aktif 3 bulan, Peringkat per sesi"
           required
         />
       </div>
@@ -915,8 +776,8 @@ function PaketForm({ item, onSave, onCancel }: any) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="Aktif">Aktif</SelectItem>
-            <SelectItem value="Tidak Aktif">Tidak Aktif</SelectItem>
+            <SelectItem value="active">Aktif</SelectItem>
+            <SelectItem value="inactive">Tidak Aktif</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -924,7 +785,7 @@ function PaketForm({ item, onSave, onCancel }: any) {
         <Button type="submit" className="flex-1">
           Simpan
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel} className="flex-1 bg-transparent">
+        <Button type="button" variant="outline" onClick={() => onSave(null)} className="flex-1 bg-transparent">
           Batal
         </Button>
       </div>
@@ -932,31 +793,60 @@ function PaketForm({ item, onSave, onCancel }: any) {
   )
 }
 
-function SoalForm({ item, onSave, onCancel }: any) {
+const SoalForm = ({
+  item,
+  packages,
+  selectedPackage,
+  onSave,
+}: { item?: any; packages: any[]; selectedPackage?: any; onSave: (data: any) => void }) => {
   const [formData, setFormData] = useState({
-    soal: item?.soal || "",
-    kategori: item?.kategori || "TWK",
-    subMateri: item?.subMateri || "",
-    tingkat: item?.tingkat || "Mudah",
-    pilihanA: item?.pilihanA || "",
-    pilihanB: item?.pilihanB || "",
-    pilihanC: item?.pilihanC || "",
-    pilihanD: item?.pilihanD || "",
-    pilihanE: item?.pilihanE || "",
-    jawaban: item?.jawaban || "A",
-    pembahasan: item?.pembahasan || "",
+    category: item?.category || "TWK",
+    subcategory: item?.subcategory || "",
+    question_text: item?.question_text || "",
+    option_a: item?.option_a || "",
+    option_b: item?.option_b || "",
+    option_c: item?.option_c || "",
+    option_d: item?.option_d || "",
+    option_e: item?.option_e || "",
+    correct_answer: item?.correct_answer || "A",
+    explanation: item?.explanation || "",
+    difficulty: item?.difficulty || "easy",
+    package_id: item?.package_id || selectedPackage?.id || "general",
   })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    onSave(formData)
+    const submitData = {
+      ...formData,
+      package_id: formData.package_id === "general" ? null : Number.parseInt(formData.package_id),
+    }
+    onSave(submitData)
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <Label htmlFor="kategori">Kategori</Label>
-        <Select value={formData.kategori} onValueChange={(value) => setFormData({ ...formData, kategori: value })}>
+        <Label htmlFor="package_id">Paket Tryout</Label>
+        <Select
+          value={formData.package_id?.toString() || "general"}
+          onValueChange={(value) => setFormData({ ...formData, package_id: value })}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="Pilih paket (opsional)" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="general">Soal Umum (Tidak terikat paket)</SelectItem>
+            {packages.map((pkg: any) => (
+              <SelectItem key={pkg.id} value={pkg.id.toString()}>
+                {pkg.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <Label htmlFor="category">Kategori</Label>
+        <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
@@ -968,87 +858,90 @@ function SoalForm({ item, onSave, onCancel }: any) {
         </Select>
       </div>
       <div>
-        <Label htmlFor="subMateri">Sub Materi</Label>
+        <Label htmlFor="subcategory">Sub Materi</Label>
         <Input
-          id="subMateri"
-          value={formData.subMateri}
-          onChange={(e) => setFormData({ ...formData, subMateri: e.target.value })}
+          id="subcategory"
+          value={formData.subcategory}
+          onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
           required
         />
       </div>
       <div>
-        <Label htmlFor="tingkat">Tingkat Kesulitan</Label>
-        <Select value={formData.tingkat} onValueChange={(value) => setFormData({ ...formData, tingkat: value })}>
+        <Label htmlFor="difficulty">Tingkat Kesulitan</Label>
+        <Select value={formData.difficulty} onValueChange={(value) => setFormData({ ...formData, difficulty: value })}>
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="Mudah">Mudah</SelectItem>
-            <SelectItem value="Sedang">Sedang</SelectItem>
-            <SelectItem value="Sulit">Sulit</SelectItem>
+            <SelectItem value="easy">Mudah</SelectItem>
+            <SelectItem value="medium">Sedang</SelectItem>
+            <SelectItem value="hard">Sulit</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div>
-        <Label htmlFor="soal">Pertanyaan</Label>
+        <Label htmlFor="question_text">Pertanyaan</Label>
         <Textarea
-          id="soal"
-          value={formData.soal}
-          onChange={(e) => setFormData({ ...formData, soal: e.target.value })}
+          id="question_text"
+          value={formData.question_text}
+          onChange={(e) => setFormData({ ...formData, question_text: e.target.value })}
           required
           rows={3}
         />
       </div>
       <div className="grid grid-cols-1 gap-3">
         <div>
-          <Label htmlFor="pilihanA">Pilihan A</Label>
+          <Label htmlFor="option_a">Pilihan A</Label>
           <Input
-            id="pilihanA"
-            value={formData.pilihanA}
-            onChange={(e) => setFormData({ ...formData, pilihanA: e.target.value })}
+            id="option_a"
+            value={formData.option_a}
+            onChange={(e) => setFormData({ ...formData, option_a: e.target.value })}
             required
           />
         </div>
         <div>
-          <Label htmlFor="pilihanB">Pilihan B</Label>
+          <Label htmlFor="option_b">Pilihan B</Label>
           <Input
-            id="pilihanB"
-            value={formData.pilihanB}
-            onChange={(e) => setFormData({ ...formData, pilihanB: e.target.value })}
+            id="option_b"
+            value={formData.option_b}
+            onChange={(e) => setFormData({ ...formData, option_b: e.target.value })}
             required
           />
         </div>
         <div>
-          <Label htmlFor="pilihanC">Pilihan C</Label>
+          <Label htmlFor="option_c">Pilihan C</Label>
           <Input
-            id="pilihanC"
-            value={formData.pilihanC}
-            onChange={(e) => setFormData({ ...formData, pilihanC: e.target.value })}
+            id="option_c"
+            value={formData.option_c}
+            onChange={(e) => setFormData({ ...formData, option_c: e.target.value })}
             required
           />
         </div>
         <div>
-          <Label htmlFor="pilihanD">Pilihan D</Label>
+          <Label htmlFor="option_d">Pilihan D</Label>
           <Input
-            id="pilihanD"
-            value={formData.pilihanD}
-            onChange={(e) => setFormData({ ...formData, pilihanD: e.target.value })}
+            id="option_d"
+            value={formData.option_d}
+            onChange={(e) => setFormData({ ...formData, option_d: e.target.value })}
             required
           />
         </div>
         <div>
-          <Label htmlFor="pilihanE">Pilihan E</Label>
+          <Label htmlFor="option_e">Pilihan E</Label>
           <Input
-            id="pilihanE"
-            value={formData.pilihanE}
-            onChange={(e) => setFormData({ ...formData, pilihanE: e.target.value })}
+            id="option_e"
+            value={formData.option_e}
+            onChange={(e) => setFormData({ ...formData, option_e: e.target.value })}
             required
           />
         </div>
       </div>
       <div>
-        <Label htmlFor="jawaban">Jawaban Benar</Label>
-        <Select value={formData.jawaban} onValueChange={(value) => setFormData({ ...formData, jawaban: value })}>
+        <Label htmlFor="correct_answer">Jawaban Benar</Label>
+        <Select
+          value={formData.correct_answer}
+          onValueChange={(value) => setFormData({ ...formData, correct_answer: value })}
+        >
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
@@ -1062,11 +955,11 @@ function SoalForm({ item, onSave, onCancel }: any) {
         </Select>
       </div>
       <div>
-        <Label htmlFor="pembahasan">Pembahasan</Label>
+        <Label htmlFor="explanation">Pembahasan</Label>
         <Textarea
-          id="pembahasan"
-          value={formData.pembahasan}
-          onChange={(e) => setFormData({ ...formData, pembahasan: e.target.value })}
+          id="explanation"
+          value={formData.explanation}
+          onChange={(e) => setFormData({ ...formData, explanation: e.target.value })}
           required
           rows={3}
         />
@@ -1075,7 +968,7 @@ function SoalForm({ item, onSave, onCancel }: any) {
         <Button type="submit" className="flex-1">
           Simpan
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel} className="flex-1 bg-transparent">
+        <Button type="button" variant="outline" onClick={() => onSave(null)} className="flex-1 bg-transparent">
           Batal
         </Button>
       </div>
@@ -1083,11 +976,15 @@ function SoalForm({ item, onSave, onCancel }: any) {
   )
 }
 
-function SesiForm({ item, onSave, onCancel }: any) {
+const SesiForm = ({ item, onSave }: { item?: any; onSave: (data: any) => void }) => {
   const [formData, setFormData] = useState({
-    nama: item?.nama || "",
-    jumlahSoal: item?.jumlahSoal || 110,
-    status: item?.status || "Draft",
+    name: item?.name || "",
+    description: item?.description || "",
+    duration_minutes: item?.duration_minutes || 100,
+    twk_count: item?.twk_count || 30,
+    tiu_count: item?.tiu_count || 35,
+    tkp_count: item?.tkp_count || 45,
+    status: item?.status || "active",
   })
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1098,23 +995,53 @@ function SesiForm({ item, onSave, onCancel }: any) {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <Label htmlFor="nama">Nama Sesi</Label>
+        <Label htmlFor="name">Nama Sesi</Label>
         <Input
-          id="nama"
-          value={formData.nama}
-          onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+          id="name"
+          value={formData.name}
+          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           required
         />
       </div>
       <div>
-        <Label htmlFor="jumlahSoal">Jumlah Soal</Label>
-        <Input
-          id="jumlahSoal"
-          type="number"
-          value={formData.jumlahSoal}
-          onChange={(e) => setFormData({ ...formData, jumlahSoal: Number.parseInt(e.target.value) })}
-          required
+        <Label htmlFor="description">Deskripsi</Label>
+        <Textarea
+          id="description"
+          value={formData.description}
+          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
         />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <Label htmlFor="twk_count">Jumlah Soal TWK</Label>
+          <Input
+            id="twk_count"
+            type="number"
+            value={formData.twk_count}
+            onChange={(e) => setFormData({ ...formData, twk_count: Number(e.target.value) })}
+            required
+          />
+        </div>
+        <div>
+          <Label htmlFor="tiu_count">Jumlah Soal TIU</Label>
+          <Input
+            id="tiu_count"
+            type="number"
+            value={formData.tiu_count}
+            onChange={(e) => setFormData({ ...formData, tiu_count: Number(e.target.value) })}
+            required
+          />
+        </div>
+        <div>
+          <Label htmlFor="tkp_count">Jumlah Soal TKP</Label>
+          <Input
+            id="tkp_count"
+            type="number"
+            value={formData.tkp_count}
+            onChange={(e) => setFormData({ ...formData, tkp_count: Number(e.target.value) })}
+            required
+          />
+        </div>
       </div>
       <div>
         <Label htmlFor="status">Status</Label>
@@ -1123,9 +1050,8 @@ function SesiForm({ item, onSave, onCancel }: any) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="Draft">Draft</SelectItem>
-            <SelectItem value="Aktif">Aktif</SelectItem>
-            <SelectItem value="Tidak Aktif">Tidak Aktif</SelectItem>
+            <SelectItem value="active">Aktif</SelectItem>
+            <SelectItem value="inactive">Tidak Aktif</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -1133,7 +1059,7 @@ function SesiForm({ item, onSave, onCancel }: any) {
         <Button type="submit" className="flex-1">
           Simpan
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel} className="flex-1 bg-transparent">
+        <Button type="button" variant="outline" onClick={() => onSave(null)} className="flex-1 bg-transparent">
           Batal
         </Button>
       </div>
