@@ -132,14 +132,25 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
       }
 
       if (editingQuestion) {
-        await db.updateQuestion(editingQuestion.id, questionData)
+        const result = await db.updateQuestion(editingQuestion.id, questionData)
+        if (result.error) {
+          console.error("Error updating question:", result.error)
+          alert("Gagal mengupdate soal: " + result.error)
+          return
+        }
       } else {
-        await db.createQuestion(questionData)
+        const result = await db.createQuestion(questionData)
+        if (result.error) {
+          console.error("Error creating question:", result.error)
+          alert("Gagal menambah soal: " + result.error)
+          return
+        }
       }
       await loadData()
       resetForm()
     } catch (error) {
       console.error("Error saving question:", error)
+      alert("Gagal menyimpan soal: " + error)
     }
   }
 

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { query } from "@/lib/mysql"
 
 export async function GET() {
@@ -6,9 +6,9 @@ export async function GET() {
     const packages = await query(`
       SELECT 
         p.*,
-        COUNT(s.id) as sessions_count
+        COUNT(ps.session_id) as sessions_count
       FROM packages p
-      LEFT JOIN sessions s ON p.id = s.package_id AND s.status = 'active'
+      LEFT JOIN package_sessions ps ON p.id = ps.package_id
       WHERE p.status = 'active'
       GROUP BY p.id
       ORDER BY p.price ASC
@@ -27,30 +27,57 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const { name, price, discount_price, features, session_count, duration_months, status } = await request.json()
+    const { name, price, discount_price, features, session_count, duration_months, status, selected_sessions } = await request.json()
 
+    // Insert package
     const result = await query(
       "INSERT INTO packages (name, price, discount_price, features, session_count, duration_months, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
       [name, price, discount_price, JSON.stringify(features), session_count, duration_months, status || "active"]
     )
 
-    return NextResponse.json({ success: true, id: result.insertId })
+    const packageId = result.insertId
+
+    // Insert package sessions
+    if (selected_sessions && selected_sessions.length > 0) {
+      for (let i = 0; i < selected_sessions.length; i++) {
+        await query(
+          "INSERT INTO package_sessions (package_id, session_id, order_number) VALUES (?, ?, ?)",
+          [packageId, selected_sessions[i], i + 1]
+        )
+      }
+    }
+
+    return NextResponse.json({ success: true, id: packageId })
   } catch (error) {
     console.error("Error creating package:", error)
     return NextResponse.json({ error: "Failed to create package" }, { status: 500 })
   }
 }
 
-export async function PUT(request: Request) {
+export async function PUT(request: NextRequest) {
   try {
-    const { id, name, price, discount_price, features, session_count, duration_months, status } = await request.json()
+    const { id, name, price, discount_price, features, session_count, duration_months, status, selected_sessions } = await request.json()
 
+    // Update package
     await query(
       "UPDATE packages SET name = ?, price = ?, discount_price = ?, features = ?, session_count = ?, duration_months = ?, status = ? WHERE id = ?",
       [name, price, discount_price, JSON.stringify(features), session_count, duration_months, status, id]
     )
+
+    // Delete existing package sessions
+    await query("DELETE FROM package_sessions WHERE package_id = ?", [id])
+
+    // Insert new package sessions
+    if (selected_sessions && selected_sessions.length > 0) {
+      for (let i = 0; i < selected_sessions.length; i++) {
+        await query(
+          "INSERT INTO package_sessions (package_id, session_id, order_number) VALUES (?, ?, ?)",
+          [id, selected_sessions[i], i + 1]
+        )
+      }
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -59,10 +86,14 @@ export async function PUT(request: Request) {
   }
 }
 
-export async function DELETE(request: Request) {
+export async function DELETE(request: NextRequest) {
   try {
     const { id } = await request.json()
 
+    // Delete package sessions first (due to foreign key constraint)
+    await query("DELETE FROM package_sessions WHERE package_id = ?", [id])
+    
+    // Delete package
     await query("DELETE FROM packages WHERE id = ?", [id])
 
     return NextResponse.json({ success: true })

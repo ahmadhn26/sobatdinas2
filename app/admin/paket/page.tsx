@@ -127,9 +127,14 @@ export default function AdminPackagesPage() {
       if (response.ok) {
         await loadData()
         resetForm()
+      } else {
+        const errorData = await response.json()
+        console.error("Error response:", errorData)
+        alert("Gagal menyimpan paket: " + (errorData.error || "Unknown error"))
       }
     } catch (error) {
       console.error("Error saving package:", error)
+      alert("Gagal menyimpan paket: " + error)
     }
   }
 
@@ -148,19 +153,29 @@ export default function AdminPackagesPage() {
     setIsCreateDialogOpen(false)
   }
 
-  const handleEdit = (pkg: Package) => {
-    setEditingPackage(pkg)
-    setFormData({
-      name: pkg.name,
-      price: pkg.price,
-      discount_price: pkg.discount_price,
-      session_count: pkg.session_count,
-      duration_months: pkg.duration_months,
-      features: pkg.features,
-      status: pkg.status,
-      selected_sessions: [],
-    })
-    setIsCreateDialogOpen(true)
+  const handleEdit = async (pkg: Package) => {
+    try {
+      // Load sessions for this package
+      const sessionsResponse = await fetch(`/api/admin/packages/${pkg.id}/sessions`)
+      const sessionsData = await sessionsResponse.json()
+      const selectedSessionIds = sessionsData.map((s: any) => s.id)
+
+      setEditingPackage(pkg)
+      setFormData({
+        name: pkg.name,
+        price: pkg.price,
+        discount_price: pkg.discount_price,
+        session_count: pkg.session_count,
+        duration_months: pkg.duration_months,
+        features: pkg.features,
+        status: pkg.status,
+        selected_sessions: selectedSessionIds,
+      })
+      setIsCreateDialogOpen(true)
+    } catch (error) {
+      console.error("Error loading package sessions:", error)
+      alert("Gagal memuat data sesi paket")
+    }
   }
 
   const handleDelete = async (packageId: string) => {
@@ -281,18 +296,19 @@ export default function AdminPackagesPage() {
                       </div>
                       <div>
                         <Label htmlFor="selected_sessions">Pilih Sesi</Label>
-                        <Select
-                          value=""
-                          onValueChange={(sessionId) => {
-                            if (sessionId && !formData.selected_sessions.includes(sessionId)) {
-                              setFormData({
-                                ...formData,
-                                selected_sessions: [...formData.selected_sessions, sessionId],
-                                session_count: formData.selected_sessions.length + 1
-                              })
-                            }
-                          }}
-                        >
+                                                 <Select
+                           value=""
+                           onValueChange={(sessionId) => {
+                             if (sessionId && !formData.selected_sessions.includes(sessionId)) {
+                               const newSelectedSessions = [...formData.selected_sessions, sessionId]
+                               setFormData({
+                                 ...formData,
+                                 selected_sessions: newSelectedSessions,
+                                 session_count: newSelectedSessions.length
+                               })
+                             }
+                           }}
+                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Pilih sesi untuk ditambahkan ke paket" />
                           </SelectTrigger>
@@ -319,13 +335,14 @@ export default function AdminPackagesPage() {
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() => {
-                                      setFormData({
-                                        ...formData,
-                                        selected_sessions: formData.selected_sessions.filter(id => id !== sessionId),
-                                        session_count: formData.selected_sessions.length - 1
-                                      })
-                                    }}
+                                                                         onClick={() => {
+                                       const newSelectedSessions = formData.selected_sessions.filter(id => id !== sessionId)
+                                       setFormData({
+                                         ...formData,
+                                         selected_sessions: newSelectedSessions,
+                                         session_count: newSelectedSessions.length
+                                       })
+                                     }}
                                   >
                                     <Trash2 className="w-4 h-4" />
                                   </Button>
@@ -386,7 +403,11 @@ export default function AdminPackagesPage() {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell>{pkg.session_count} sesi</TableCell>
+                      <TableCell>
+                        <Badge variant="secondary">
+                          {pkg.sessions_count || 0} sesi
+                        </Badge>
+                      </TableCell>
                       <TableCell>{pkg.duration_months} bulan</TableCell>
                       <TableCell>
                         <Badge variant={pkg.status === "active" ? "default" : "secondary"}>

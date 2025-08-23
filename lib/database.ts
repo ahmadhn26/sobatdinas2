@@ -302,10 +302,11 @@ export const db = {
     try {
       const data = await query(
         "INSERT INTO questions (session_id, category, subcategory, question_text, option_a, option_b, option_c, option_d, option_e, correct_answer, explanation, difficulty, order_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [question.session_id, question.category, question.subcategory, question.question_text, question.option_a, question.option_b, question.option_c, question.option_d, question.option_e, question.correct_answer, question.explanation, question.difficulty, question.order_number]
+        [question.session_id || null, question.category, question.subcategory, question.question_text, question.option_a, question.option_b, question.option_c, question.option_d, question.option_e, question.correct_answer, question.explanation, question.difficulty, question.order_number]
       )
       return { data: data[0], error: null }
     } catch (error) {
+      console.error("Error creating question:", error)
       return { data: null, error }
     }
   },
