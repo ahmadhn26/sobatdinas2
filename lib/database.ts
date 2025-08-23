@@ -1,18 +1,21 @@
-import { createClient } from "@supabase/supabase-js"
+// Using MySQL instead of Supabase
+// import { createClient } from "@supabase/supabase-js"
 
-// Database configuration
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "your-supabase-url"
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "your-supabase-key"
+// Database configuration - Using MySQL instead of Supabase
+// const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://example.supabase.co"
+// const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "your-supabase-key"
+// export const supabase = createClient(supabaseUrl, supabaseKey)
 
-export const supabase = createClient(supabaseUrl, supabaseKey)
+import { query } from "./mysql"
 
-// Database types
+// Database types - Updated structure: Packages → Sessions → Questions
 export interface User {
   id: string
   email: string
   name: string
   phone: string
   role: "user" | "admin"
+  status: "active" | "blocked"
   created_at: string
   updated_at: string
 }
@@ -20,21 +23,35 @@ export interface User {
 export interface Package {
   id: string
   name: string
-  slug: string
-  original_price: number
   price: number
+  discount_price: number
   features: string[]
+  session_count: number
   duration_months: number
-  tryout_count: number
-  is_popular: boolean
-  is_active: boolean
+  status: "active" | "inactive"
+  created_at: string
+}
+
+export interface Session {
+  id: string
+  package_id: string
+  name: string
+  description: string
+  duration_minutes: number
+  question_count: number
+  twk_count: number
+  tiu_count: number
+  tkp_count: number
+  order_number: number
+  status: "active" | "inactive"
   created_at: string
 }
 
 export interface Question {
   id: string
+  session_id: string
   category: "TWK" | "TIU" | "TKP"
-  sub_category: string
+  subcategory: string
   question_text: string
   option_a: string
   option_b: string
@@ -44,40 +61,24 @@ export interface Question {
   correct_answer: "A" | "B" | "C" | "D" | "E"
   explanation: string
   difficulty: "easy" | "medium" | "hard"
-  is_active: boolean
-  created_at: string
-}
-
-export interface TryoutSession {
-  id: string
-  name: string
-  description: string
-  duration_minutes: number
-  total_questions: number
-  twk_count: number
-  tiu_count: number
-  tkp_count: number
-  passing_grade_twk: number
-  passing_grade_tiu: number
-  passing_grade_tkp: number
-  is_active: boolean
+  order_number: number
   created_at: string
 }
 
 export interface UserAnswer {
   id: string
   user_id: string
-  tryout_session_id: string
+  session_id: string
   question_id: string
   selected_answer: "A" | "B" | "C" | "D" | "E" | null
   is_flagged: boolean
   answered_at: string
 }
 
-export interface TryoutResult {
+export interface SessionResult {
   id: string
   user_id: string
-  tryout_session_id: string
+  session_id: string
   twk_score: number
   tiu_score: number
   tkp_score: number
@@ -86,8 +87,17 @@ export interface TryoutResult {
   tiu_status: "LULUS" | "TIDAK LULUS"
   tkp_status: "LULUS" | "TIDAK LULUS"
   overall_status: "LULUS" | "TIDAK LULUS"
-  rank: number
+  rank_position: number
   completed_at: string
+}
+
+export interface UserPackage {
+  id: string
+  user_id: string
+  package_id: string
+  status: "active" | "expired"
+  expires_at: string
+  created_at: string
 }
 
 export interface Transaction {
@@ -97,196 +107,455 @@ export interface Transaction {
   amount: number
   payment_method: string
   payment_proof: string | null
-  status: "pending" | "verified" | "rejected"
-  verified_by: string | null
-  verified_at: string | null
+  status: "pending" | "approved" | "rejected"
   created_at: string
+  updated_at: string
 }
 
-// Database functions
+// Database functions using MySQL
 export const db = {
   // Users
   async getUsers() {
-    const { data, error } = await supabase.from("users").select("*").order("created_at", { ascending: false })
-    return { data, error }
+    try {
+      const data = await query("SELECT * FROM users ORDER BY created_at DESC")
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async getUserById(id: string) {
-    const { data, error } = await supabase.from("users").select("*").eq("id", id).single()
-    return { data, error }
+    try {
+      const data = await query("SELECT * FROM users WHERE id = ?", [id])
+      return { data: data[0] || null, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async createUser(user: Omit<User, "id" | "created_at" | "updated_at">) {
-    const { data, error } = await supabase.from("users").insert([user]).select().single()
-    return { data, error }
+    try {
+      const data = await query(
+        "INSERT INTO users (name, email, phone, password, role, status) VALUES (?, ?, ?, ?, ?, ?)",
+        [user.name, user.email, user.phone, user.password || "", user.role, user.status]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async updateUser(id: string, updates: Partial<User>) {
-    const { data, error } = await supabase
-      .from("users")
-      .update({ ...updates, updated_at: new Date().toISOString() })
-      .eq("id", id)
-      .select()
-      .single()
-    return { data, error }
+    try {
+      const setClause = Object.keys(updates).map(key => `${key} = ?`).join(", ")
+      const values = Object.values(updates)
+      const data = await query(
+        `UPDATE users SET ${setClause}, updated_at = NOW() WHERE id = ?`,
+        [...values, id]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   // Packages
   async getPackages() {
-    const { data, error } = await supabase
-      .from("packages")
-      .select("*")
-      .eq("is_active", true)
-      .order("price", { ascending: true })
-    return { data, error }
+    try {
+      const data = await query(
+        "SELECT * FROM packages WHERE status = 'active' ORDER BY price ASC"
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  async getPackageBySlug(slug: string) {
-    const { data, error } = await supabase.from("packages").select("*").eq("slug", slug).eq("is_active", true).single()
-    return { data, error }
+  async getPackageById(id: string) {
+    try {
+      const data = await query("SELECT * FROM packages WHERE id = ? AND status = 'active'", [id])
+      return { data: data[0] || null, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async createPackage(pkg: Omit<Package, "id" | "created_at">) {
-    const { data, error } = await supabase.from("packages").insert([pkg]).select().single()
-    return { data, error }
+    try {
+      const data = await query(
+        "INSERT INTO packages (name, price, discount_price, features, session_count, duration_months, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [pkg.name, pkg.price, pkg.discount_price, JSON.stringify(pkg.features), pkg.session_count, pkg.duration_months, pkg.status]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async updatePackage(id: string, updates: Partial<Package>) {
-    const { data, error } = await supabase.from("packages").update(updates).eq("id", id).select().single()
-    return { data, error }
+    try {
+      const setClause = Object.keys(updates).map(key => `${key} = ?`).join(", ")
+      const values = Object.values(updates).map(val => 
+        typeof val === 'object' ? JSON.stringify(val) : val
+      )
+      const data = await query(
+        `UPDATE packages SET ${setClause} WHERE id = ?`,
+        [...values, id]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  // Questions
-  async getQuestions(filters?: { category?: string; difficulty?: string }) {
-    let query = supabase.from("questions").select("*").eq("is_active", true)
-
-    if (filters?.category) {
-      query = query.eq("category", filters.category)
+  // Sessions
+  async getSessionsByPackageId(packageId: string) {
+    try {
+      const data = await query(
+        "SELECT * FROM sessions WHERE package_id = ? AND status = 'active' ORDER BY order_number ASC",
+        [packageId]
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
     }
-    if (filters?.difficulty) {
-      query = query.eq("difficulty", filters.difficulty)
-    }
+  },
 
-    const { data, error } = await query.order("created_at", { ascending: false })
-    return { data, error }
+  async getSessionById(id: string) {
+    try {
+      const data = await query("SELECT * FROM sessions WHERE id = ?", [id])
+      return { data: data[0] || null, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  async createSession(session: Omit<Session, "id" | "created_at">) {
+    try {
+      const data = await query(
+        "INSERT INTO sessions (package_id, name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [session.package_id, session.name, session.description, session.duration_minutes, session.question_count, session.twk_count, session.tiu_count, session.tkp_count, session.order_number, session.status]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  async updateSession(id: string, updates: Partial<Session>) {
+    try {
+      const setClause = Object.keys(updates).map(key => `${key} = ?`).join(", ")
+      const values = Object.values(updates)
+      const data = await query(
+        `UPDATE sessions SET ${setClause} WHERE id = ?`,
+        [...values, id]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  async deleteSession(id: string) {
+    try {
+      const data = await query("UPDATE sessions SET status = 'inactive' WHERE id = ?", [id])
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  // Questions (110 per session)
+  async getQuestionsBySessionId(sessionId: string) {
+    try {
+      const data = await query(
+        "SELECT * FROM questions WHERE session_id = ? ORDER BY order_number ASC",
+        [sessionId]
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  async getQuestionById(id: string) {
+    try {
+      const data = await query("SELECT * FROM questions WHERE id = ?", [id])
+      return { data: data[0] || null, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async createQuestion(question: Omit<Question, "id" | "created_at">) {
-    const { data, error } = await supabase.from("questions").insert([question]).select().single()
-    return { data, error }
+    try {
+      const data = await query(
+        "INSERT INTO questions (session_id, category, subcategory, question_text, option_a, option_b, option_c, option_d, option_e, correct_answer, explanation, difficulty, order_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [question.session_id, question.category, question.subcategory, question.question_text, question.option_a, question.option_b, question.option_c, question.option_d, question.option_e, question.correct_answer, question.explanation, question.difficulty, question.order_number]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async updateQuestion(id: string, updates: Partial<Question>) {
-    const { data, error } = await supabase.from("questions").update(updates).eq("id", id).select().single()
-    return { data, error }
+    try {
+      const setClause = Object.keys(updates).map(key => `${key} = ?`).join(", ")
+      const values = Object.values(updates)
+      const data = await query(
+        `UPDATE questions SET ${setClause} WHERE id = ?`,
+        [...values, id]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async deleteQuestion(id: string) {
-    const { data, error } = await supabase.from("questions").update({ is_active: false }).eq("id", id)
-    return { data, error }
+    try {
+      const data = await query("DELETE FROM questions WHERE id = ?", [id])
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  // Tryout Sessions
-  async getTryoutSessions() {
-    const { data, error } = await supabase
-      .from("tryout_sessions")
-      .select("*")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-    return { data, error }
-  },
-
-  async getTryoutSessionById(id: string) {
-    const { data, error } = await supabase.from("tryout_sessions").select("*").eq("id", id).single()
-    return { data, error }
-  },
-
-  async createTryoutSession(session: Omit<TryoutSession, "id" | "created_at">) {
-    const { data, error } = await supabase.from("tryout_sessions").insert([session]).select().single()
-    return { data, error }
+  async createBulkQuestions(questions: Omit<Question, "id" | "created_at">[]) {
+    try {
+      const values = questions.map(q => [
+        q.session_id, q.category, q.subcategory, q.question_text, 
+        q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, 
+        q.correct_answer, q.explanation, q.difficulty, q.order_number
+      ])
+      
+      let insertQuery = "INSERT INTO questions (session_id, category, subcategory, question_text, option_a, option_b, option_c, option_d, option_e, correct_answer, explanation, difficulty, order_number) VALUES "
+      insertQuery += values.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")
+      
+      const data = await query(insertQuery, values.flat())
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   // User Answers
   async saveUserAnswer(answer: Omit<UserAnswer, "id" | "answered_at">) {
-    const { data, error } = await supabase
-      .from("user_answers")
-      .upsert([{ ...answer, answered_at: new Date().toISOString() }], {
-        onConflict: "user_id,tryout_session_id,question_id",
-      })
-      .select()
-      .single()
-    return { data, error }
+    try {
+      const data = await query(
+        "INSERT INTO user_answers (user_id, session_id, question_id, selected_answer, is_flagged) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE selected_answer = VALUES(selected_answer), is_flagged = VALUES(is_flagged), answered_at = NOW()",
+        [answer.user_id, answer.session_id, answer.question_id, answer.selected_answer, answer.is_flagged]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  async getUserAnswers(userId: string, tryoutSessionId: string) {
-    const { data, error } = await supabase
-      .from("user_answers")
-      .select("*, questions(*)")
-      .eq("user_id", userId)
-      .eq("tryout_session_id", tryoutSessionId)
-    return { data, error }
+  async getUserAnswers(userId: string, sessionId: string) {
+    try {
+      const data = await query(
+        "SELECT ua.*, q.* FROM user_answers ua JOIN questions q ON ua.question_id = q.id WHERE ua.user_id = ? AND ua.session_id = ?",
+        [userId, sessionId]
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  // Tryout Results
-  async saveTryoutResult(result: Omit<TryoutResult, "id">) {
-    const { data, error } = await supabase.from("tryout_results").insert([result]).select().single()
-    return { data, error }
+  // Session Results
+  async saveSessionResult(result: Omit<SessionResult, "id">) {
+    try {
+      const data = await query(
+        "INSERT INTO session_results (user_id, session_id, twk_score, tiu_score, tkp_score, total_score, twk_status, tiu_status, tkp_status, overall_status, rank_position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [result.user_id, result.session_id, result.twk_score, result.tiu_score, result.tkp_score, result.total_score, result.twk_status, result.tiu_status, result.tkp_status, result.overall_status, result.rank_position]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  async getTryoutResult(userId: string, tryoutSessionId: string) {
-    const { data, error } = await supabase
-      .from("tryout_results")
-      .select("*, tryout_sessions(*)")
-      .eq("user_id", userId)
-      .eq("tryout_session_id", tryoutSessionId)
-      .single()
-    return { data, error }
+  async getSessionResult(userId: string, sessionId: string) {
+    try {
+      const data = await query(
+        "SELECT sr.*, s.*, p.* FROM session_results sr JOIN sessions s ON sr.session_id = s.id JOIN packages p ON s.package_id = p.id WHERE sr.user_id = ? AND sr.session_id = ?",
+        [userId, sessionId]
+      )
+      return { data: data[0] || null, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  async getUserTryoutHistory(userId: string) {
-    const { data, error } = await supabase
-      .from("tryout_results")
-      .select("*, tryout_sessions(*)")
-      .eq("user_id", userId)
-      .order("completed_at", { ascending: false })
-    return { data, error }
+  async getUserSessionHistory(userId: string) {
+    try {
+      const data = await query(
+        "SELECT sr.*, s.*, p.* FROM session_results sr JOIN sessions s ON sr.session_id = s.id JOIN packages p ON s.package_id = p.id WHERE sr.user_id = ? ORDER BY sr.completed_at DESC",
+        [userId]
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
-  async getLeaderboard(tryoutSessionId: string) {
-    const { data, error } = await supabase
-      .from("tryout_results")
-      .select("*, users(name)")
-      .eq("tryout_session_id", tryoutSessionId)
-      .order("total_score", { ascending: false })
-      .limit(100)
-    return { data, error }
+  async getSessionLeaderboard(sessionId: string) {
+    try {
+      const data = await query(
+        "SELECT sr.*, u.name FROM session_results sr JOIN users u ON sr.user_id = u.id WHERE sr.session_id = ? ORDER BY sr.total_score DESC LIMIT 100",
+        [sessionId]
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  // User Packages
+  async getUserPackages(userId: string) {
+    try {
+      const data = await query(
+        "SELECT up.*, p.* FROM user_packages up JOIN packages p ON up.package_id = p.id WHERE up.user_id = ? AND up.status = 'active' ORDER BY up.created_at DESC",
+        [userId]
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  async createUserPackage(userPackage: Omit<UserPackage, "id" | "created_at">) {
+    try {
+      const data = await query(
+        "INSERT INTO user_packages (user_id, package_id, status, expires_at) VALUES (?, ?, ?, ?)",
+        [userPackage.user_id, userPackage.package_id, userPackage.status, userPackage.expires_at]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  async updateUserPackage(id: string, updates: Partial<UserPackage>) {
+    try {
+      const setClause = Object.keys(updates).map(key => `${key} = ?`).join(", ")
+      const values = Object.values(updates)
+      const data = await query(
+        `UPDATE user_packages SET ${setClause} WHERE id = ?`,
+        [...values, id]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   // Transactions
   async createTransaction(transaction: Omit<Transaction, "id" | "created_at">) {
-    const { data, error } = await supabase.from("transactions").insert([transaction]).select().single()
-    return { data, error }
+    try {
+      const data = await query(
+        "INSERT INTO transactions (id, user_id, package_id, amount, payment_method, payment_proof, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [Date.now().toString(), transaction.user_id, transaction.package_id, transaction.amount, transaction.payment_method, transaction.payment_proof, transaction.status]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 
   async getTransactions(status?: string) {
-    let query = supabase.from("transactions").select("*, users(name, email), packages(name)")
-
-    if (status) {
-      query = query.eq("status", status)
+    try {
+      let sql = "SELECT t.*, u.name as user_name, u.email as user_email, p.name as package_name FROM transactions t JOIN users u ON t.user_id = u.id JOIN packages p ON t.package_id = p.id"
+      const params: any[] = []
+      
+      if (status) {
+        sql += " WHERE t.status = ?"
+        params.push(status)
+      }
+      
+      sql += " ORDER BY t.created_at DESC"
+      
+      const data = await query(sql, params)
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
     }
-
-    const { data, error } = await query.order("created_at", { ascending: false })
-    return { data, error }
   },
 
-  async updateTransactionStatus(id: string, status: string, verifiedBy?: string) {
-    const updates: any = { status }
-    if (verifiedBy) {
-      updates.verified_by = verifiedBy
-      updates.verified_at = new Date().toISOString()
+  async updateTransactionStatus(id: string, status: string) {
+    try {
+      const data = await query(
+        "UPDATE transactions SET status = ?, updated_at = NOW() WHERE id = ?",
+        [status, id]
+      )
+      return { data: data[0], error: null }
+    } catch (error) {
+      return { data: null, error }
     }
+  },
 
-    const { data, error } = await supabase.from("transactions").update(updates).eq("id", id).select().single()
-    return { data, error }
+  // Admin Helper Functions
+  async getPackageStats(packageId: string) {
+    try {
+      // Get package info
+      const packageData = await query("SELECT * FROM packages WHERE id = ?", [packageId])
+      if (!packageData.length) return { data: null, error: "Package not found" }
+
+      // Get sessions count
+      const sessionsData = await query("SELECT COUNT(*) as count FROM sessions WHERE package_id = ?", [packageId])
+      
+      // Get total questions count
+      const questionsData = await query(
+        "SELECT COUNT(*) as count FROM questions q JOIN sessions s ON q.session_id = s.id WHERE s.package_id = ?",
+        [packageId]
+      )
+
+      return {
+        data: {
+          ...packageData[0],
+          sessions_count: sessionsData[0].count,
+          total_questions: questionsData[0].count,
+        },
+        error: null,
+      }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
+  async getSessionStats(sessionId: string) {
+    try {
+      // Get session with package info
+      const sessionData = await query(
+        "SELECT s.*, p.* FROM sessions s JOIN packages p ON s.package_id = p.id WHERE s.id = ?",
+        [sessionId]
+      )
+      if (!sessionData.length) return { data: null, error: "Session not found" }
+
+      // Get questions breakdown by category
+      const questionsBreakdown = await query(
+        "SELECT category, COUNT(*) as count FROM questions WHERE session_id = ? GROUP BY category",
+        [sessionId]
+      )
+
+      const breakdown = {
+        TWK: questionsBreakdown.find((q: any) => q.category === "TWK")?.count || 0,
+        TIU: questionsBreakdown.find((q: any) => q.category === "TIU")?.count || 0,
+        TKP: questionsBreakdown.find((q: any) => q.category === "TKP")?.count || 0,
+      }
+
+      return {
+        data: {
+          ...sessionData[0],
+          question_breakdown: breakdown,
+        },
+        error: null,
+      }
+    } catch (error) {
+      return { data: null, error }
+    }
   },
 }

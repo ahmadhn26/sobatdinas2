@@ -233,10 +233,10 @@ export default function AdminDashboard() {
               <Button
                 variant="outline"
                 className="h-20 flex-col space-y-2 bg-transparent"
-                onClick={() => handleQuickAction("questions")}
+                onClick={() => router.push("/admin/paket")}
               >
                 <FileText className="w-6 h-6" />
-                <span className="text-sm">Bank Soal</span>
+                <span className="text-sm">Kelola Paket & Soal</span>
               </Button>
               <Button
                 variant="outline"
