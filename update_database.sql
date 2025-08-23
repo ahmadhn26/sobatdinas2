@@ -6,10 +6,43 @@ USE sobat_dinas;
 -- 1. Backup data sessions yang ada (jika ada)
 CREATE TABLE IF NOT EXISTS sessions_backup AS SELECT * FROM sessions;
 
--- 2. Drop foreign key constraints yang ada
-ALTER TABLE questions DROP FOREIGN KEY IF EXISTS questions_ibfk_1;
-ALTER TABLE user_answers DROP FOREIGN KEY IF EXISTS user_answers_ibfk_2;
-ALTER TABLE tryout_results DROP FOREIGN KEY IF EXISTS tryout_results_ibfk_2;
+-- 2. Drop foreign key constraints yang ada (tanpa IF EXISTS)
+-- Cek dulu apakah constraint ada, lalu drop
+SET @sql = (SELECT IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE 
+   WHERE TABLE_SCHEMA = 'sobat_dinas' 
+   AND TABLE_NAME = 'questions' 
+   AND CONSTRAINT_NAME = 'questions_ibfk_1') > 0,
+  'ALTER TABLE questions DROP FOREIGN KEY questions_ibfk_1',
+  'SELECT "questions_ibfk_1 does not exist" as message'
+));
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE 
+   WHERE TABLE_SCHEMA = 'sobat_dinas' 
+   AND TABLE_NAME = 'user_answers' 
+   AND CONSTRAINT_NAME = 'user_answers_ibfk_2') > 0,
+  'ALTER TABLE user_answers DROP FOREIGN KEY user_answers_ibfk_2',
+  'SELECT "user_answers_ibfk_2 does not exist" as message'
+));
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE 
+   WHERE TABLE_SCHEMA = 'sobat_dinas' 
+   AND TABLE_NAME = 'tryout_results' 
+   AND CONSTRAINT_NAME = 'tryout_results_ibfk_2') > 0,
+  'ALTER TABLE tryout_results DROP FOREIGN KEY tryout_results_ibfk_2',
+  'SELECT "tryout_results_ibfk_2 does not exist" as message'
+));
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- 3. Drop tabel sessions lama
 DROP TABLE IF EXISTS sessions;
