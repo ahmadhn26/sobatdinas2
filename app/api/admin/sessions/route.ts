@@ -1,9 +1,22 @@
 import { NextResponse } from "next/server"
 import { query } from "@/lib/mysql"
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const sessions = await query("SELECT * FROM tryout_sessions ORDER BY created_at DESC")
+    const { searchParams } = new URL(request.url)
+    const packageId = searchParams.get('package_id')
+    
+    let sql = "SELECT s.*, p.name as package_name FROM sessions s LEFT JOIN packages p ON s.package_id = p.id"
+    const params: any[] = []
+    
+    if (packageId) {
+      sql += " WHERE s.package_id = ?"
+      params.push(packageId)
+    }
+    
+    sql += " ORDER BY s.created_at DESC"
+    
+    const sessions = await query(sql, params)
     return NextResponse.json(sessions)
   } catch (error) {
     console.error("Error fetching sessions:", error)
@@ -13,11 +26,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const { nama, deskripsi, durasi, twkCount, tiuCount, tkpCount, status } = await request.json()
+    const { package_id, name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status } = await request.json()
 
     const result = await query(
-      "INSERT INTO tryout_sessions (name, description, duration_minutes, twk_count, tiu_count, tkp_count, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [nama, deskripsi, durasi || 100, twkCount || 30, tiuCount || 35, tkpCount || 45, status || "active"],
+      "INSERT INTO sessions (package_id, name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [package_id, name, description, duration_minutes || 100, question_count || 110, twk_count || 30, tiu_count || 35, tkp_count || 45, order_number || 1, status || "active"],
     )
 
     return NextResponse.json({ success: true, id: result.insertId })
@@ -29,11 +42,11 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const { id, nama, deskripsi, durasi, twkCount, tiuCount, tkpCount, status } = await request.json()
+    const { id, name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status } = await request.json()
 
     await query(
-      "UPDATE tryout_sessions SET name = ?, description = ?, duration_minutes = ?, twk_count = ?, tiu_count = ?, tkp_count = ?, status = ? WHERE id = ?",
-      [nama, deskripsi, durasi, twkCount, tiuCount, tkpCount, status, id],
+      "UPDATE sessions SET name = ?, description = ?, duration_minutes = ?, question_count = ?, twk_count = ?, tiu_count = ?, tkp_count = ?, order_number = ?, status = ? WHERE id = ?",
+      [name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status, id],
     )
 
     return NextResponse.json({ success: true })
@@ -47,7 +60,7 @@ export async function DELETE(request: Request) {
   try {
     const { id } = await request.json()
 
-    await query("DELETE FROM tryout_sessions WHERE id = ?", [id])
+    await query("UPDATE sessions SET status = 'inactive' WHERE id = ?", [id])
 
     return NextResponse.json({ success: true })
   } catch (error) {

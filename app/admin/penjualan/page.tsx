@@ -113,18 +113,18 @@ export default function PenjualanPage() {
   }
 
   // Filter functions
-  const filteredTransaksi = transactions.filter((transaksi: any) => {
+  const filteredTransaksi = Array.isArray(transactions) ? transactions.filter((transaksi: any) => {
     const matchesSearch =
-      transaksi.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      transaksi.id.toLowerCase().includes(searchTerm.toLowerCase())
+      (transaksi.user_name && transaksi.user_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (transaksi.id && transaksi.id.toLowerCase().includes(searchTerm.toLowerCase()))
     const matchesStatus = statusFilter === "all" || transaksi.status.toLowerCase() === statusFilter
-    const matchesMetode = metodeFilter === "all" || transaksi.metode.toLowerCase().includes(metodeFilter)
+    const matchesMetode = metodeFilter === "all" || (transaksi.payment_method && transaksi.payment_method.toLowerCase().includes(metodeFilter))
     return matchesSearch && matchesStatus && matchesMetode
-  })
+  }) : []
 
-  const pendingTransactions = transactions.filter((t: any) => t.status === "pending")
-  const completedTransactions = transactions.filter((t: any) => t.status === "approved")
-  const rejectedTransactions = transactions.filter((t: any) => t.status === "rejected")
+  const pendingTransactions = Array.isArray(transactions) ? transactions.filter((t: any) => t.status === "pending") : []
+  const completedTransactions = Array.isArray(transactions) ? transactions.filter((t: any) => t.status === "approved") : []
+  const rejectedTransactions = Array.isArray(transactions) ? transactions.filter((t: any) => t.status === "rejected") : []
 
   const pengguna = [
     {
