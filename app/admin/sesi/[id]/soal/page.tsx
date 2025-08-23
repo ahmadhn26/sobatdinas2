@@ -38,7 +38,7 @@ import { Plus, Edit, ArrowLeft, Upload, Download, Trash2 } from "lucide-react"
 import { db, Session, Question } from "@/lib/database"
 import Link from "next/link"
 
-export default function AdminQuestionsPage({ params }: { params: Promise<{ sessionId: string }> }) {
+export default function AdminQuestionsPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
   const { user } = useAuth()
   const router = useRouter()
@@ -69,17 +69,17 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ sessi
       return
     }
     loadData()
-  }, [user, router, resolvedParams.sessionId])
+  }, [user, router, resolvedParams.id])
 
   const loadData = async () => {
     try {
       // Load session info
-      const { data: sessionData, error: sessionError } = await db.getSessionById(resolvedParams.sessionId)
+      const { data: sessionData, error: sessionError } = await db.getSessionById(resolvedParams.id)
       if (sessionError) throw sessionError
       setSession(sessionData)
 
       // Load questions
-      const { data: questionsData, error: questionsError } = await db.getQuestionsBySessionId(resolvedParams.sessionId)
+      const { data: questionsData, error: questionsError } = await db.getQuestionsBySessionId(resolvedParams.id)
       if (questionsError) throw questionsError
       setQuestions(questionsData || [])
     } catch (error) {
@@ -94,7 +94,7 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ sessi
     try {
       const questionData = {
         ...formData,
-        session_id: resolvedParams.sessionId,
+        session_id: resolvedParams.id,
       }
 
       if (editingQuestion) {
