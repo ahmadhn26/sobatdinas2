@@ -189,9 +189,10 @@ export default function AdminPackagesPage() {
                         <Input
                           id="session_count"
                           type="number"
-                          value={formData.session_count}
-                          onChange={(e) => setFormData({ ...formData, session_count: parseInt(e.target.value) })}
-                          required
+                          value={formData.session_count || ""}
+                          onChange={(e) => setFormData({ ...formData, session_count: parseInt(e.target.value) || 0 })}
+                          placeholder="Akan diisi otomatis dari sesi yang dipilih"
+                          disabled
                         />
                       </div>
                     </div>
@@ -201,8 +202,8 @@ export default function AdminPackagesPage() {
                         <Input
                           id="price"
                           type="number"
-                          value={formData.price}
-                          onChange={(e) => setFormData({ ...formData, price: parseInt(e.target.value) })}
+                          value={formData.price || ""}
+                          onChange={(e) => setFormData({ ...formData, price: parseInt(e.target.value) || 0 })}
                           required
                         />
                       </div>
@@ -211,8 +212,8 @@ export default function AdminPackagesPage() {
                         <Input
                           id="discount_price"
                           type="number"
-                          value={formData.discount_price}
-                          onChange={(e) => setFormData({ ...formData, discount_price: parseInt(e.target.value) })}
+                          value={formData.discount_price || ""}
+                          onChange={(e) => setFormData({ ...formData, discount_price: parseInt(e.target.value) || 0 })}
                         />
                       </div>
                       <div>
@@ -220,8 +221,8 @@ export default function AdminPackagesPage() {
                         <Input
                           id="duration_months"
                           type="number"
-                          value={formData.duration_months}
-                          onChange={(e) => setFormData({ ...formData, duration_months: parseInt(e.target.value) })}
+                          value={formData.duration_months || ""}
+                          onChange={(e) => setFormData({ ...formData, duration_months: parseInt(e.target.value) || 0 })}
                           required
                         />
                       </div>
