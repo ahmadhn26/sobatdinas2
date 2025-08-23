@@ -225,7 +225,7 @@ export default function AdminDashboard() {
             <CardTitle>Aksi Cepat</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
               <Button className="h-20 flex-col space-y-2" onClick={() => handleQuickAction("users")}>
                 <Users className="w-6 h-6" />
                 <span className="text-sm">Kelola Pengguna</span>
@@ -245,6 +245,14 @@ export default function AdminDashboard() {
               >
                 <FileText className="w-6 h-6" />
                 <span className="text-sm">Kelola Sesi</span>
+              </Button>
+              <Button
+                variant="outline"
+                className="h-20 flex-col space-y-2 bg-transparent"
+                onClick={() => router.push("/admin/bank-soal")}
+              >
+                <FileText className="w-6 h-6" />
+                <span className="text-sm">Bank Soal</span>
               </Button>
               <Button
                 variant="outline"

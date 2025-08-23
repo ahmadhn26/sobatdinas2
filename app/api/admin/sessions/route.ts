@@ -38,9 +38,10 @@ export async function POST(request: NextRequest) {
       status
     } = body
 
+    // Buat sesi independen dengan package_id NULL
     const result = await query(
-      `INSERT INTO sessions (name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sessions (package_id, name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status) 
+       VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [name, description, duration_minutes, question_count, twk_count, tiu_count, tkp_count, order_number, status]
     )
 
@@ -92,7 +93,7 @@ export async function DELETE(request: Request) {
   try {
     const { id } = await request.json()
 
-    await query("UPDATE sessions SET status = 'inactive' WHERE id = ?", [id])
+    await query("UPDATE sessions SET status = 'deleted' WHERE id = ?", [id])
 
     return NextResponse.json({ success: true })
   } catch (error) {

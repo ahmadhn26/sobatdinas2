@@ -34,9 +34,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Plus, Edit, ArrowLeft, Upload, Download, Trash2 } from "lucide-react"
+import { Plus, Edit, ArrowLeft, Trash2, Search, Filter, Copy } from "lucide-react"
 import { db, Session, Question } from "@/lib/database"
 import Link from "next/link"
+
+interface QuestionStats {
+  total: number
+  twk: number
+  tiu: number
+  tkp: number
+}
 
 export default function AdminQuestionsPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
@@ -44,10 +51,21 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
   const router = useRouter()
   const [session, setSession] = useState<Session | null>(null)
   const [questions, setQuestions] = useState<Question[]>([])
+  const [bankQuestions, setBankQuestions] = useState<Question[]>([])
   const [loading, setLoading] = useState(true)
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
+  const [isBankDialogOpen, setIsBankDialogOpen] = useState(false)
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<string>("all")
+  const [selectedBankCategory, setSelectedBankCategory] = useState<string>("all")
+  const [searchTerm, setSearchTerm] = useState("")
+  const [bankSearchTerm, setBankSearchTerm] = useState("")
+  const [stats, setStats] = useState<QuestionStats>({
+    total: 0,
+    twk: 0,
+    tiu: 0,
+    tkp: 0
+  })
   const [formData, setFormData] = useState({
     category: "TWK" as "TWK" | "TIU" | "TKP",
     subcategory: "",
@@ -78,10 +96,26 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
       if (sessionError) throw sessionError
       setSession(sessionData)
 
-      // Load questions
+      // Load questions in this session
       const { data: questionsData, error: questionsError } = await db.getQuestionsBySessionId(resolvedParams.id)
       if (questionsError) throw questionsError
       setQuestions(questionsData || [])
+
+      // Load bank questions (questions without session_id)
+      const { data: bankQuestionsData, error: bankError } = await db.getAllQuestions()
+      if (bankError) throw bankError
+      const bankQuestionsList = bankQuestionsData || []
+      const independentQuestions = bankQuestionsList.filter(q => !q.session_id)
+      setBankQuestions(independentQuestions)
+
+      // Calculate stats
+      const stats = {
+        total: questionsData?.length || 0,
+        twk: questionsData?.filter(q => q.category === "TWK").length || 0,
+        tiu: questionsData?.filter(q => q.category === "TIU").length || 0,
+        tkp: questionsData?.filter(q => q.category === "TKP").length || 0,
+      }
+      setStats(stats)
     } catch (error) {
       console.error("Error loading data:", error)
     } finally {
@@ -106,6 +140,24 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
       resetForm()
     } catch (error) {
       console.error("Error saving question:", error)
+    }
+  }
+
+  const handleAddFromBank = async (question: Question) => {
+    try {
+      const questionData = {
+        ...question,
+        session_id: resolvedParams.id,
+        order_number: questions.length + 1,
+      }
+      delete questionData.id // Remove id to create new question
+      delete questionData.created_at
+
+      await db.createQuestion(questionData)
+      await loadData()
+      setIsBankDialogOpen(false)
+    } catch (error) {
+      console.error("Error adding question from bank:", error)
     }
   }
 
@@ -149,7 +201,7 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
   }
 
   const handleDelete = async (questionId: string) => {
-    if (confirm("Apakah Anda yakin ingin menghapus soal ini?")) {
+    if (confirm("Apakah Anda yakin ingin menghapus soal ini dari sesi ini?")) {
       try {
         await db.deleteQuestion(questionId)
         await loadData()
@@ -181,6 +233,15 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
     selectedCategory === "all" || q.category === selectedCategory
   )
 
+  const filteredBankQuestions = bankQuestions.filter(q => {
+    const matchesCategory = selectedBankCategory === "all" || q.category === selectedBankCategory
+    const matchesSearch = bankSearchTerm === "" || 
+      q.question_text.toLowerCase().includes(bankSearchTerm.toLowerCase()) ||
+      q.subcategory.toLowerCase().includes(bankSearchTerm.toLowerCase())
+    
+    return matchesCategory && matchesSearch
+  })
+
   if (!user || user.role !== "admin") {
     return <div>Loading...</div>
   }
@@ -208,11 +269,108 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
               </div>
             </div>
             <div className="flex items-center space-x-4">
+              <Dialog open={isBankDialogOpen} onOpenChange={setIsBankDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">
+                    <Copy className="w-4 h-4 mr-2" />
+                    Pilih dari Bank Soal
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto bg-white">
+                  <DialogHeader>
+                    <DialogTitle>Pilih Soal dari Bank Soal</DialogTitle>
+                    <DialogDescription>
+                      Pilih soal dari bank soal untuk ditambahkan ke sesi ini
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    {/* Filter */}
+                    <div className="flex items-center space-x-4">
+                      <div className="flex-1">
+                        <Label htmlFor="bank-search">Cari Soal</Label>
+                        <div className="relative">
+                          <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                          <Input
+                            id="bank-search"
+                            placeholder="Cari berdasarkan pertanyaan atau sub kategori..."
+                            value={bankSearchTerm}
+                            onChange={(e) => setBankSearchTerm(e.target.value)}
+                            className="pl-10"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <Label htmlFor="bank-category-filter">Kategori</Label>
+                        <Select value={selectedBankCategory} onValueChange={setSelectedBankCategory}>
+                          <SelectTrigger className="w-32">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Semua</SelectItem>
+                            <SelectItem value="TWK">TWK</SelectItem>
+                            <SelectItem value="TIU">TIU</SelectItem>
+                            <SelectItem value="TKP">TKP</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {/* Bank Questions Table */}
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Kategori</TableHead>
+                          <TableHead>Sub Kategori</TableHead>
+                          <TableHead>Pertanyaan</TableHead>
+                          <TableHead>Jawaban</TableHead>
+                          <TableHead>Kesulitan</TableHead>
+                          <TableHead>Aksi</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredBankQuestions.map((question) => (
+                          <TableRow key={question.id}>
+                            <TableCell>
+                              <Badge className={getCategoryColor(question.category)}>
+                                {question.category}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>{question.subcategory}</TableCell>
+                            <TableCell className="max-w-md">
+                              <div className="truncate" title={question.question_text}>
+                                {question.question_text}
+                              </div>
+                            </TableCell>
+                            <TableCell className="font-bold">{question.correct_answer}</TableCell>
+                            <TableCell>
+                              <Badge className={getDifficultyColor(question.difficulty)}>
+                                {question.difficulty === "easy" ? "Mudah" : 
+                                 question.difficulty === "medium" ? "Sedang" : "Sulit"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleAddFromBank(question)}
+                              >
+                                <Plus className="w-4 h-4 mr-1" />
+                                Tambah
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </DialogContent>
+              </Dialog>
+
               <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
                 <DialogTrigger asChild>
                   <Button>
                     <Plus className="w-4 h-4 mr-2" />
-                    Tambah Soal
+                    Tambah Soal Baru
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-white">
@@ -395,6 +553,57 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
           <div className="text-center py-8">Loading...</div>
         ) : (
           <div className="space-y-6">
+            {/* Session Info & Stats */}
+            {session && (
+              <Card className="mb-6">
+                <CardHeader>
+                  <CardTitle>Informasi Sesi & Statistik Soal</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
+                    <div>
+                      <p className="text-sm text-gray-600">Nama Sesi</p>
+                      <p className="font-semibold">{session.name}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">Target Total</p>
+                      <p className="font-semibold">{session.question_count} soal</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">Soal Saat Ini</p>
+                      <p className="font-semibold">{stats.total} soal</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">TWK</p>
+                      <p className="font-semibold">{stats.twk}/{session.twk_count}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">TIU</p>
+                      <p className="font-semibold">{stats.tiu}/{session.tiu_count}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">TKP</p>
+                      <p className="font-semibold">{stats.tkp}/{session.tkp_count}</p>
+                    </div>
+                  </div>
+                  
+                  {/* Progress Bar */}
+                  <div className="mt-4">
+                    <div className="flex justify-between text-sm text-gray-600 mb-2">
+                      <span>Progress: {stats.total}/{session.question_count}</span>
+                      <span>{Math.round((stats.total / session.question_count) * 100)}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2">
+                      <div 
+                        className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                        style={{ width: `${Math.min((stats.total / session.question_count) * 100, 100)}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {/* Filter */}
             <Card>
               <CardContent className="pt-6">
@@ -421,7 +630,7 @@ export default function AdminQuestionsPage({ params }: { params: Promise<{ id: s
             {/* Questions Table */}
             <Card>
               <CardHeader>
-                <CardTitle>Daftar Soal</CardTitle>
+                <CardTitle>Daftar Soal dalam Sesi</CardTitle>
               </CardHeader>
               <CardContent>
                 <Table>

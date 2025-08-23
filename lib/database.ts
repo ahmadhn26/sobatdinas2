@@ -266,6 +266,17 @@ export const db = {
   },
 
   // Questions (110 per session)
+  async getAllQuestions() {
+    try {
+      const data = await query(
+        "SELECT * FROM questions ORDER BY category, order_number ASC"
+      )
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
+    }
+  },
+
   async getQuestionsBySessionId(sessionId: string) {
     try {
       const data = await query(
