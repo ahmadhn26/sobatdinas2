@@ -27,8 +27,20 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Plus, Edit, Eye, Settings, Trash2, ArrowLeft } from "lucide-react"
-import { db, Package } from "@/lib/database"
 import Link from "next/link"
+
+interface Package {
+  id: string
+  name: string
+  price: number
+  discount_price: number
+  features: string[]
+  session_count: number
+  duration_months: number
+  status: "active" | "inactive"
+  created_at: string
+  sessions_count?: number
+}
 
 export default function AdminPackagesPage() {
   const { user } = useAuth()
@@ -57,8 +69,8 @@ export default function AdminPackagesPage() {
 
   const loadPackages = async () => {
     try {
-      const { data, error } = await db.getPackages()
-      if (error) throw error
+      const response = await fetch("/api/admin/packages")
+      const data = await response.json()
       setPackages(data || [])
     } catch (error) {
       console.error("Error loading packages:", error)
@@ -70,13 +82,22 @@ export default function AdminPackagesPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      if (editingPackage) {
-        await db.updatePackage(editingPackage.id, formData)
-      } else {
-        await db.createPackage(formData)
+      const url = editingPackage ? "/api/admin/packages" : "/api/admin/packages"
+      const method = editingPackage ? "PUT" : "POST"
+      const payload = editingPackage 
+        ? { ...formData, id: editingPackage.id }
+        : formData
+
+      const response = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+
+      if (response.ok) {
+        await loadPackages()
+        resetForm()
       }
-      await loadPackages()
-      resetForm()
     } catch (error) {
       console.error("Error saving package:", error)
     }
@@ -265,7 +286,9 @@ export default function AdminPackagesPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{pkg.session_count} sesi</Badge>
+                        <Badge variant="secondary">
+                          {pkg.sessions_count || 0}/{pkg.session_count} sesi
+                        </Badge>
                       </TableCell>
                       <TableCell>{pkg.duration_months} bulan</TableCell>
                       <TableCell>

@@ -27,8 +27,32 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Plus, Edit, Settings, ArrowLeft, FileText } from "lucide-react"
-import { db, Package, Session } from "@/lib/database"
 import Link from "next/link"
+
+interface Package {
+  id: string
+  name: string
+  session_count: number
+  price: number
+  discount_price: number
+  duration_months: number
+  status: string
+}
+
+interface Session {
+  id: string
+  package_id: string
+  name: string
+  description: string
+  duration_minutes: number
+  question_count: number
+  twk_count: number
+  tiu_count: number
+  tkp_count: number
+  order_number: number
+  status: "active" | "inactive"
+  created_at: string
+}
 
 export default function AdminSessionsPage({ params }: { params: { id: string } }) {
   const { user } = useAuth()
@@ -61,13 +85,14 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
   const loadData = async () => {
     try {
       // Load package info
-      const { data: packageData, error: packageError } = await db.getPackageById(params.id)
-      if (packageError) throw packageError
+      const packageResponse = await fetch(`/api/admin/packages`)
+      const allPackages = await packageResponse.json()
+      const packageData = allPackages.find((p: Package) => p.id === params.id)
       setPackage(packageData)
 
       // Load sessions
-      const { data: sessionsData, error: sessionsError } = await db.getSessionsByPackageId(params.id)
-      if (sessionsError) throw sessionsError
+      const sessionsResponse = await fetch(`/api/admin/sessions/${params.id}`)
+      const sessionsData = await sessionsResponse.json()
       setSessions(sessionsData || [])
     } catch (error) {
       console.error("Error loading data:", error)
@@ -79,18 +104,24 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const sessionData = {
-        ...formData,
-        package_id: params.id,
-      }
+      const url = editingSession 
+        ? `/api/admin/sessions`
+        : `/api/admin/sessions/${params.id}`
+      const method = editingSession ? "PUT" : "POST"
+      const payload = editingSession 
+        ? { ...formData, id: editingSession.id }
+        : formData
 
-      if (editingSession) {
-        await db.updateSession(editingSession.id, sessionData)
-      } else {
-        await db.createSession(sessionData)
+      const response = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+
+      if (response.ok) {
+        await loadData()
+        resetForm()
       }
-      await loadData()
-      resetForm()
     } catch (error) {
       console.error("Error saving session:", error)
     }

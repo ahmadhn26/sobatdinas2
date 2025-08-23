@@ -9,12 +9,44 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Clock, Play, CheckCircle, Lock, ArrowLeft } from "lucide-react"
 import Link from "next/link"
-import { db, Package, Session, UserPackage } from "@/lib/database"
+
+interface Package {
+  id: string
+  name: string
+  price: number
+  discount_price: number
+  duration_months: number
+  status: string
+}
+
+interface Session {
+  id: string
+  package_id: string
+  name: string
+  description: string
+  duration_minutes: number
+  question_count: number
+  twk_count: number
+  tiu_count: number
+  tkp_count: number
+  order_number: number
+  status: string
+}
+
+interface UserPackage {
+  id: string
+  user_id: string
+  package_id: string
+  status: string
+  expires_at: string
+  created_at: string
+  packages: Package
+}
 
 export default function UserPackagesPage() {
   const { user } = useAuth()
   const router = useRouter()
-  const [userPackages, setUserPackages] = useState<(UserPackage & { packages: Package })[]>([])
+  const [userPackages, setUserPackages] = useState<UserPackage[]>([])
   const [packageSessions, setPackageSessions] = useState<{ [key: string]: Session[] }>({})
   const [loading, setLoading] = useState(true)
 
@@ -30,19 +62,42 @@ export default function UserPackagesPage() {
     try {
       if (!user) return
 
-      // Load user's active packages
-      const { data: packagesData, error: packagesError } = await db.getUserPackages(user.id)
-      if (packagesError) throw packagesError
-      setUserPackages(packagesData || [])
+      // For now, we'll create mock data since we don't have user package API yet
+      // In real implementation, you would call: /api/user/packages
+      
+      // Mock data - replace with real API call
+      const mockUserPackages: UserPackage[] = [
+        {
+          id: "1",
+          user_id: user.id,
+          package_id: "1",
+          status: "active",
+          expires_at: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+          created_at: new Date().toISOString(),
+          packages: {
+            id: "1",
+            name: "Paket Hemat",
+            price: 200000,
+            discount_price: 150000,
+            duration_months: 3,
+            status: "active"
+          }
+        }
+      ]
+      
+      setUserPackages(mockUserPackages)
 
       // Load sessions for each package
       const sessionsMap: { [key: string]: Session[] } = {}
-      if (packagesData) {
-        for (const userPackage of packagesData) {
-          const { data: sessions, error: sessionsError } = await db.getSessionsByPackageId(userPackage.package_id)
-          if (!sessionsError && sessions) {
+      for (const userPackage of mockUserPackages) {
+        try {
+          const response = await fetch(`/api/admin/sessions/${userPackage.package_id}`)
+          if (response.ok) {
+            const sessions = await response.json()
             sessionsMap[userPackage.package_id] = sessions
           }
+        } catch (error) {
+          console.error("Error loading sessions for package:", userPackage.package_id, error)
         }
       }
       setPackageSessions(sessionsMap)
@@ -114,7 +169,7 @@ export default function UserPackagesPage() {
                     Anda belum memiliki paket tryout yang aktif. Pilih paket yang sesuai dengan kebutuhan Anda.
                   </p>
                   <Button asChild>
-                    <Link href="/paket">Lihat Paket Tersedia</Link>
+                    <Link href="/">Lihat Paket Tersedia</Link>
                   </Button>
                 </div>
               </CardContent>

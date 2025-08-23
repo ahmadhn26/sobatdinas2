@@ -17,7 +17,30 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { db, Session, Package } from "@/lib/database"
+
+interface Session {
+  id: string
+  package_id: string
+  name: string
+  description: string
+  duration_minutes: number
+  question_count: number
+  twk_count: number
+  tiu_count: number
+  tkp_count: number
+  order_number: number
+  status: string
+  created_at: string
+}
+
+interface Package {
+  id: string
+  name: string
+  price: number
+  discount_price: number
+  duration_months: number
+  status: string
+}
 
 export default function SessionDetailPage({ params }: { params: { id: string } }) {
   const { user } = useAuth()
@@ -39,27 +62,41 @@ export default function SessionDetailPage({ params }: { params: { id: string } }
 
   const loadSessionData = async () => {
     try {
-      // Load session
-      const { data: sessionData, error: sessionError } = await db.getSessionById(params.id)
-      if (sessionError) throw sessionError
-      setSession(sessionData)
-
-      if (sessionData) {
-        // Load package
-        const { data: packageData, error: packageError } = await db.getPackageById(sessionData.package_id)
-        if (packageError) throw packageError
-        setPackage(packageData)
-
-        // Check if user has already completed this session
-        if (user) {
-          try {
-            const { data: resultData } = await db.getSessionResult(user.id, params.id)
-            setSessionResult(resultData)
-          } catch (err) {
-            // User hasn't completed this session yet, which is fine
-          }
-        }
+      // Mock data for now - in real implementation, call session API
+      const mockSession: Session = {
+        id: params.id,
+        package_id: "1",
+        name: "Sesi 1 - Dasar SKD",
+        description: "Sesi dasar untuk mengenal format SKD",
+        duration_minutes: 100,
+        question_count: 110,
+        twk_count: 30,
+        tiu_count: 35,
+        tkp_count: 45,
+        order_number: 1,
+        status: "active",
+        created_at: new Date().toISOString()
       }
+
+      const mockPackage: Package = {
+        id: "1",
+        name: "Paket Hemat",
+        price: 200000,
+        discount_price: 150000,
+        duration_months: 3,
+        status: "active"
+      }
+
+      setSession(mockSession)
+      setPackage(mockPackage)
+
+      // In real implementation, check if user has completed this session
+      // const resultResponse = await fetch(`/api/user/session-result/${params.id}`)
+      // if (resultResponse.ok) {
+      //   const resultData = await resultResponse.json()
+      //   setSessionResult(resultData)
+      // }
+
     } catch (error) {
       console.error("Error loading session data:", error)
       setError("Sesi tidak ditemukan atau Anda tidak memiliki akses ke sesi ini.")
