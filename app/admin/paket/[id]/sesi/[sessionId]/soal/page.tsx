@@ -3,6 +3,7 @@
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
+import { use } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,7 +32,8 @@ import { Plus, Edit, ArrowLeft, Upload, Download, Trash2 } from "lucide-react"
 import { db, Session, Question } from "@/lib/database"
 import Link from "next/link"
 
-export default function AdminQuestionsPage({ params }: { params: { id: string; sessionId: string } }) {
+export default function AdminQuestionsPage({ params }: { params: Promise<{ id: string; sessionId: string }> }) {
+  const resolvedParams = use(params)
   const { user } = useAuth()
   const router = useRouter()
   const [session, setSession] = useState<Session | null>(null)
@@ -61,17 +63,17 @@ export default function AdminQuestionsPage({ params }: { params: { id: string; s
       return
     }
     loadData()
-  }, [user, router, params.sessionId])
+  }, [user, router, resolvedParams.sessionId])
 
   const loadData = async () => {
     try {
       // Load session info
-      const { data: sessionData, error: sessionError } = await db.getSessionById(params.sessionId)
+      const { data: sessionData, error: sessionError } = await db.getSessionById(resolvedParams.sessionId)
       if (sessionError) throw sessionError
       setSession(sessionData)
 
       // Load questions
-      const { data: questionsData, error: questionsError } = await db.getQuestionsBySessionId(params.sessionId)
+      const { data: questionsData, error: questionsError } = await db.getQuestionsBySessionId(resolvedParams.sessionId)
       if (questionsError) throw questionsError
       setQuestions(questionsData || [])
     } catch (error) {
@@ -86,7 +88,7 @@ export default function AdminQuestionsPage({ params }: { params: { id: string; s
     try {
       const questionData = {
         ...formData,
-        session_id: params.sessionId,
+        session_id: resolvedParams.sessionId,
       }
 
       if (editingQuestion) {
@@ -186,7 +188,7 @@ export default function AdminQuestionsPage({ params }: { params: { id: string; s
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center space-x-4">
-              <Link href={`/admin/paket/${params.id}/sesi`}>
+              <Link href={`/admin/paket/${resolvedParams.id}/sesi`}>
                 <Button variant="ghost" size="sm">
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Kembali ke Sesi

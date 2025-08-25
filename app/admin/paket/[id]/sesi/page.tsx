@@ -3,6 +3,7 @@
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
+import { use } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -54,7 +55,8 @@ interface Session {
   created_at: string
 }
 
-export default function AdminSessionsPage({ params }: { params: { id: string } }) {
+export default function AdminSessionsPage({ params }: { params: Promise<{ id: string }> }) {
+  const resolvedParams = use(params)
   const { user } = useAuth()
   const router = useRouter()
   const [package_, setPackage] = useState<Package | null>(null)
@@ -80,18 +82,18 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
       return
     }
     loadData()
-  }, [user, router, params.id])
+  }, [user, router, resolvedParams.id])
 
   const loadData = async () => {
     try {
       // Load package info
       const packageResponse = await fetch(`/api/admin/packages`)
       const allPackages = await packageResponse.json()
-      const packageData = allPackages.find((p: Package) => p.id === params.id)
+      const packageData = allPackages.find((p: Package) => p.id === resolvedParams.id)
       setPackage(packageData)
 
       // Load sessions
-      const sessionsResponse = await fetch(`/api/admin/sessions/${params.id}`)
+      const sessionsResponse = await fetch(`/api/admin/sessions/${resolvedParams.id}`)
       const sessionsData = await sessionsResponse.json()
       setSessions(sessionsData || [])
     } catch (error) {
@@ -106,7 +108,7 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
     try {
       const url = editingSession 
         ? `/api/admin/sessions`
-        : `/api/admin/sessions/${params.id}`
+        : `/api/admin/sessions/${resolvedParams.id}`
       const method = editingSession ? "PUT" : "POST"
       const payload = editingSession 
         ? { ...formData, id: editingSession.id }
@@ -213,8 +215,8 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
                         <Input
                           id="order_number"
                           type="number"
-                          value={formData.order_number}
-                          onChange={(e) => setFormData({ ...formData, order_number: parseInt(e.target.value) })}
+                          value={formData.order_number || ""}
+                          onChange={(e) => setFormData({ ...formData, order_number: parseInt(e.target.value) || 0 })}
                           required
                         />
                       </div>
@@ -234,8 +236,8 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
                         <Input
                           id="duration_minutes"
                           type="number"
-                          value={formData.duration_minutes}
-                          onChange={(e) => setFormData({ ...formData, duration_minutes: parseInt(e.target.value) })}
+                          value={formData.duration_minutes || ""}
+                          onChange={(e) => setFormData({ ...formData, duration_minutes: parseInt(e.target.value) || 0 })}
                           required
                         />
                       </div>
@@ -244,8 +246,8 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
                         <Input
                           id="question_count"
                           type="number"
-                          value={formData.question_count}
-                          onChange={(e) => setFormData({ ...formData, question_count: parseInt(e.target.value) })}
+                          value={formData.question_count || ""}
+                          onChange={(e) => setFormData({ ...formData, question_count: parseInt(e.target.value) || 0 })}
                           required
                           disabled
                         />
@@ -258,8 +260,8 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
                         <Input
                           id="twk_count"
                           type="number"
-                          value={formData.twk_count}
-                          onChange={(e) => setFormData({ ...formData, twk_count: parseInt(e.target.value) })}
+                          value={formData.twk_count || ""}
+                          onChange={(e) => setFormData({ ...formData, twk_count: parseInt(e.target.value) || 0 })}
                           required
                         />
                       </div>
@@ -268,8 +270,8 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
                         <Input
                           id="tiu_count"
                           type="number"
-                          value={formData.tiu_count}
-                          onChange={(e) => setFormData({ ...formData, tiu_count: parseInt(e.target.value) })}
+                          value={formData.tiu_count || ""}
+                          onChange={(e) => setFormData({ ...formData, tiu_count: parseInt(e.target.value) || 0 })}
                           required
                         />
                       </div>
@@ -278,8 +280,8 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
                         <Input
                           id="tkp_count"
                           type="number"
-                          value={formData.tkp_count}
-                          onChange={(e) => setFormData({ ...formData, tkp_count: parseInt(e.target.value) })}
+                          value={formData.tkp_count || ""}
+                          onChange={(e) => setFormData({ ...formData, tkp_count: parseInt(e.target.value) || 0 })}
                           required
                         />
                       </div>
@@ -388,7 +390,7 @@ export default function AdminSessionsPage({ params }: { params: { id: string } }
                         </TableCell>
                         <TableCell>
                           <div className="flex space-x-2">
-                            <Link href={`/admin/paket/${params.id}/sesi/${session.id}/soal`}>
+                            <Link href={`/admin/paket/${resolvedParams.id}/sesi/${session.id}/soal`}>
                               <Button variant="outline" size="sm">
                                 <FileText className="w-4 h-4 mr-1" />
                                 Kelola Soal

@@ -9,12 +9,17 @@ const dbConfig = {
 }
 
 export async function query(sql: string, params: any[] = []) {
-  const connection = await mysql.createConnection(dbConfig)
   try {
-    const [rows] = await connection.execute(sql, params)
-    return rows as any[]
-  } finally {
-    await connection.end()
+    const connection = await mysql.createConnection(dbConfig)
+    try {
+      const [rows] = await connection.execute(sql, params)
+      return rows as any[]
+    } finally {
+      await connection.end()
+    }
+  } catch (error) {
+    console.error("Database connection error:", error)
+    throw error
   }
 }
 
