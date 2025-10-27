@@ -15,57 +15,77 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
-// Sample questions data
-const sampleQuestions = [
-  {
-    id: 1,
-    category: "TWK",
-    number: 1,
-    question:
-      "Pancasila sebagai dasar negara Indonesia memiliki kedudukan yang sangat penting. Sila pertama Pancasila adalah...",
-    options: [
-      "Ketuhanan Yang Maha Esa",
-      "Kemanusiaan yang adil dan beradab",
-      "Persatuan Indonesia",
-      "Kerakyatan yang dipimpin oleh hikmat kebijaksanaan dalam permusyawaratan/perwakilan",
-      "Keadilan sosial bagi seluruh rakyat Indonesia",
-    ],
-    correctAnswer: 0,
-  },
-  {
-    id: 2,
-    category: "TWK",
-    number: 2,
-    question: "UUD 1945 mengalami beberapa kali perubahan. Perubahan pertama UUD 1945 dilakukan pada tahun...",
-    options: ["1998", "1999", "2000", "2001", "2002"],
-    correctAnswer: 1,
-  },
-  // Add more sample questions for demonstration
-  ...Array.from({ length: 108 }, (_, i) => ({
-    id: i + 3,
-    category: i < 28 ? "TWK" : i < 63 ? "TIU" : "TKP",
-    number: i + 3,
-    question: `Contoh soal ${i + 3} untuk kategori ${i < 28 ? "TWK" : i < 63 ? "TIU" : "TKP"}. Ini adalah pertanyaan sample untuk demonstrasi sistem ujian online.`,
-    options: [
-      "Pilihan A - Jawaban pertama",
-      "Pilihan B - Jawaban kedua",
-      "Pilihan C - Jawaban ketiga",
-      "Pilihan D - Jawaban keempat",
-      "Pilihan E - Jawaban kelima",
-    ],
-    correctAnswer: Math.floor(Math.random() * 5),
-  })),
-]
+interface Question {
+  id: number
+  category: string
+  number: number
+  question_text: string
+  options: {
+    A: string
+    B: string
+    C: string
+    D: string
+    E: string
+  }
+  difficulty: string
+  subcategory: string
+}
 
-export default function ExamPage({ params }: { params: { id: string } }) {
+interface SessionInfo {
+  sessionId: string
+  sessionName: string
+  totalQuestions: number
+  categories: {
+    TWK: number
+    TIU: number
+    TKP: number
+  }
+}
+
+export default function UjianPage({ params }: { params: { id: string } }) {
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [sessionInfo, setSessionInfo] = useState<SessionInfo | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [currentQuestion, setCurrentQuestion] = useState(0)
-  const [answers, setAnswers] = useState<{ [key: number]: number }>({})
-  const [doubtfulQuestions, setDoubtfulQuestions] = useState<Set<number>>(new Set())
-  const [timeLeft, setTimeLeft] = useState(100 * 60) // 100 minutes in seconds
-  const [showEndDialog, setShowEndDialog] = useState(false)
+  const [answers, setAnswers] = useState<{ [key: number]: string }>({})
+  const [flagged, setFlagged] = useState<Set<number>>(new Set())
+  const [timeLeft, setTimeLeft] = useState(6000) // Will be set from session data
+  const [showSubmitDialog, setShowSubmitDialog] = useState(false)
+  const [showWarningDialog, setShowWarningDialog] = useState(false)
+
+  // Fetch questions on component mount
+  useEffect(() => {
+    const fetchQuestions = async () => {
+      try {
+        const response = await fetch(`/api/tryout/${params.id}/questions`)
+        if (!response.ok) {
+          throw new Error('Gagal mengambil soal ujian')
+        }
+        const data = await response.json()
+        setQuestions(data.questions || [])
+        setSessionInfo({
+          sessionId: data.sessionId,
+          sessionName: data.sessionName,
+          totalQuestions: data.totalQuestions,
+          categories: data.categories
+        })
+        // Set timer to 100 minutes (6000 seconds)
+        setTimeLeft(100 * 60)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Terjadi kesalahan')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchQuestions()
+  }, [params.id])
 
   // Timer effect
   useEffect(() => {
+    if (loading || error) return
+
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -78,7 +98,7 @@ export default function ExamPage({ params }: { params: { id: string } }) {
     }, 1000)
 
     return () => clearInterval(timer)
-  }, [])
+  }, [loading, error])
 
   // Format time display
   const formatTime = (seconds: number) => {
@@ -92,327 +112,349 @@ export default function ExamPage({ params }: { params: { id: string } }) {
   const getQuestionStatus = (questionIndex: number) => {
     if (questionIndex === currentQuestion) return "active"
     if (answers[questionIndex] !== undefined) return "answered"
-    if (doubtfulQuestions.has(questionIndex)) return "doubtful"
+    if (flagged.has(questionIndex)) return "doubtful"
     return "unanswered"
   }
 
   // Handle answer selection
-  const handleAnswerSelect = (optionIndex: number) => {
-    setAnswers((prev) => ({
-      ...prev,
-      [currentQuestion]: optionIndex,
-    }))
+  const handleAnswerSelect = (option: string) => {
+    setAnswers({ ...answers, [currentQuestion]: option })
   }
 
-  // Handle doubtful checkbox
-  const handleDoubtfulToggle = (checked: boolean) => {
-    setDoubtfulQuestions((prev) => {
-      const newSet = new Set(prev)
-      if (checked) {
-        newSet.add(currentQuestion)
-      } else {
-        newSet.delete(currentQuestion)
-      }
-      return newSet
-    })
+  // Handle flag/unflag question
+  const handleToggleFlag = () => {
+    const newFlagged = new Set(flagged)
+    if (flagged.has(currentQuestion)) {
+      newFlagged.delete(currentQuestion)
+    } else {
+      newFlagged.add(currentQuestion)
+    }
+    setFlagged(newFlagged)
   }
 
-  // Navigation functions
-  const goToQuestion = (questionIndex: number) => {
-    setCurrentQuestion(questionIndex)
+  // Navigate to next question
+  const handleNext = () => {
+    if (currentQuestion < questions.length - 1) {
+      setCurrentQuestion(currentQuestion + 1)
+    }
   }
 
-  const goToPrevious = () => {
+  // Navigate to previous question
+  const handlePrevious = () => {
     if (currentQuestion > 0) {
       setCurrentQuestion(currentQuestion - 1)
     }
   }
 
-  const goToNext = () => {
-    if (currentQuestion < sampleQuestions.length - 1) {
-      setCurrentQuestion(currentQuestion + 1)
+  // Jump to specific question
+  const handleQuestionJump = (questionIndex: number) => {
+    setCurrentQuestion(questionIndex)
+  }
+
+  // Handle exam submission
+  const handleSubmitExam = async () => {
+    try {
+      // Here you would submit the answers to the API
+      const response = await fetch(`/api/tryout/${params.id}/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          answers,
+          timeSpent: 6000 - timeLeft,
+          userId: 1 // This should come from auth context
+        })
+      })
+
+      if (response.ok) {
+        // Redirect to results page
+        window.location.href = `/tryout/${params.id}/hasil`
+      } else {
+        throw new Error('Gagal menyimpan jawaban')
+      }
+    } catch (error) {
+      console.error('Submit error:', error)
+      alert('Terjadi kesalahan saat menyimpan jawaban. Silakan coba lagi.')
     }
   }
 
-  // Submit exam
-  const handleSubmitExam = () => {
-    // Here you would typically send the answers to your backend
-    console.log("Submitting exam with answers:", answers)
-    // Redirect to results page
-    window.location.href = `/tryout/${params.id}/hasil`
+  // Show loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Memuat soal ujian...</p>
+        </div>
+      </div>
+    )
   }
 
-  const currentQ = sampleQuestions[currentQuestion]
+  // Show error state
+  if (error || questions.length === 0) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-red-600 text-lg mb-4">{error || 'Tidak ada soal tersedia'}</div>
+          <Button onClick={() => window.history.back()}>
+            Kembali
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  const currentQ = questions[currentQuestion]
   const answeredCount = Object.keys(answers).length
-  const doubtfulCount = doubtfulQuestions.size
+  const flaggedCount = flagged.size
 
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <header className="bg-white border-b sticky top-0 z-10">
+      <header className="bg-white border-b sticky top-0 z-50">
         <div className="container mx-auto px-4 py-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
-                <span className="text-white font-bold text-sm">SD</span>
-              </div>
-              <span className="font-bold text-xl text-blue-900">Sobat Dinas</span>
-              <Badge variant="outline" className="ml-4">
-                Tryout SKD #{params.id}
+            <div className="flex items-center space-x-4">
+              <h1 className="text-lg font-semibold text-blue-900">
+                {sessionInfo?.sessionName || 'Ujian Tryout'}
+              </h1>
+              <Badge variant="outline">
+                Soal {currentQ?.number} dari {questions.length}
               </Badge>
             </div>
 
             <div className="flex items-center space-x-4">
-              <div
-                className={`flex items-center space-x-2 px-3 py-1 rounded-lg ${timeLeft < 300 ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700"}`}
-              >
-                <Clock className="h-4 w-4" />
-                <span className="font-mono font-bold">{formatTime(timeLeft)}</span>
+              <div className="flex items-center space-x-2 text-sm">
+                <Clock className="h-4 w-4 text-orange-500" />
+                <span className="font-mono text-orange-600">{formatTime(timeLeft)}</span>
               </div>
+              
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setShowSubmitDialog(true)}
+              >
+                Selesai Ujian
+              </Button>
             </div>
           </div>
         </div>
       </header>
 
       <div className="container mx-auto px-4 py-6">
-        <div className="flex flex-col lg:flex-row gap-6">
-          {/* Main Content - Question Area */}
-          <div className="w-full lg:flex-1">
-            <Card className="h-fit">
-              <CardContent className="p-4 sm:p-6">
-                {/* Question Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6 gap-2">
-                  <div className="flex items-center space-x-3">
-                    <Badge
-                      variant="outline"
-                      className={`text-xs sm:text-sm ${
-                        currentQ.category === "TWK"
-                          ? "bg-blue-50 text-blue-700 border-blue-300"
-                          : currentQ.category === "TIU"
-                            ? "bg-green-50 text-green-700 border-green-300"
-                            : "bg-purple-50 text-purple-700 border-purple-300"
-                      }`}
-                    >
-                      Soal {currentQ.category} #{currentQ.number}
-                    </Badge>
-                  </div>
-                  <div className="text-sm text-gray-500">
-                    {currentQuestion + 1} dari {sampleQuestions.length}
-                  </div>
-                </div>
-
-                {/* Question */}
-                <div className="mb-6 sm:mb-8">
-                  <p className="text-base sm:text-lg leading-relaxed text-gray-800">{currentQ.question}</p>
-                </div>
-
-                {/* Answer Options */}
-                <div className="space-y-2 sm:space-y-3 mb-6 sm:mb-8">
-                  {currentQ.options.map((option, index) => (
-                    <button
-                      key={index}
-                      onClick={() => handleAnswerSelect(index)}
-                      className={`w-full text-left p-3 sm:p-4 rounded-lg border-2 transition-all hover:border-blue-300 ${
-                        answers[currentQuestion] === index
-                          ? "border-blue-500 bg-blue-50"
-                          : "border-gray-200 hover:bg-gray-50"
-                      }`}
-                    >
-                      <div className="flex items-start space-x-3">
-                        <div
-                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5 ${
-                            answers[currentQuestion] === index
-                              ? "border-blue-500 bg-blue-500 text-white"
-                              : "border-gray-400 text-gray-600"
-                          }`}
-                        >
-                          {String.fromCharCode(65 + index)}
-                        </div>
-                        <span className="text-sm sm:text-base text-gray-800 leading-relaxed">{option}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Navigation and Doubtful */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-4 sm:pt-6 border-t gap-4">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="doubtful"
-                      checked={doubtfulQuestions.has(currentQuestion)}
-                      onCheckedChange={handleDoubtfulToggle}
-                    />
-                    <label htmlFor="doubtful" className="text-sm text-gray-600 cursor-pointer">
-                      Ragu-ragu
-                    </label>
+        <div className="grid gap-6 lg:grid-cols-4">
+          {/* Question Navigation */}
+          <div className="lg:col-span-1">
+            <Card className="sticky top-24">
+              <CardContent className="p-4">
+                <div className="space-y-4">
+                  {/* Progress Summary */}
+                  <div className="text-sm space-y-2">
+                    <div className="flex justify-between">
+                      <span>Dijawab:</span>
+                      <span className="font-medium text-green-600">{answeredCount}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Ragu-ragu:</span>
+                      <span className="font-medium text-orange-600">{flaggedCount}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Belum dijawab:</span>
+                      <span className="font-medium text-gray-600">
+                        {questions.length - answeredCount}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center space-x-3">
-                    <Button
-                      variant="outline"
-                      onClick={goToPrevious}
-                      disabled={currentQuestion === 0}
-                      size="sm"
-                      className="flex-1 sm:flex-none bg-transparent"
-                    >
-                      Sebelumnya
-                    </Button>
-                    <Button
-                      onClick={goToNext}
-                      disabled={currentQuestion === sampleQuestions.length - 1}
-                      size="sm"
-                      className="flex-1 sm:flex-none"
-                    >
-                      Selanjutnya
-                    </Button>
+                  {/* Question Grid */}
+                  <div className="border-t pt-4">
+                    <h4 className="text-sm font-medium mb-3">Navigasi Soal</h4>
+                    <div className="grid grid-cols-5 gap-2">
+                      {questions.map((_, index) => {
+                        const status = getQuestionStatus(index)
+                        return (
+                          <button
+                            key={index}
+                            onClick={() => handleQuestionJump(index)}
+                            className={`
+                              w-8 h-8 text-xs rounded flex items-center justify-center font-medium
+                              ${status === "active" ? "bg-blue-600 text-white" : ""}
+                              ${status === "answered" ? "bg-green-100 text-green-700 border border-green-300" : ""}
+                              ${status === "doubtful" ? "bg-orange-100 text-orange-700 border border-orange-300" : ""}
+                              ${status === "unanswered" ? "bg-gray-100 text-gray-600 border" : ""}
+                              hover:opacity-80 transition-opacity
+                            `}
+                          >
+                            {index + 1}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Category Legend */}
+                  <div className="border-t pt-4 text-xs space-y-1">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-3 h-3 bg-blue-100 border border-blue-300 rounded"></div>
+                      <span>TWK (1-{sessionInfo?.categories.TWK})</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <div className="w-3 h-3 bg-green-100 border border-green-300 rounded"></div>
+                      <span>TIU ({(sessionInfo?.categories.TWK || 0) + 1}-{(sessionInfo?.categories.TWK || 0) + (sessionInfo?.categories.TIU || 0)})</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <div className="w-3 h-3 bg-purple-100 border border-purple-300 rounded"></div>
+                      <span>TKP ({(sessionInfo?.categories.TWK || 0) + (sessionInfo?.categories.TIU || 0) + 1}-{sessionInfo?.totalQuestions})</span>
+                    </div>
                   </div>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          {/* Sidebar - Navigation */}
-          <div className="w-full lg:w-80 space-y-4 lg:space-y-6">
-            {/* Timer Card */}
-            <Card className={`${timeLeft < 300 ? "border-red-300 bg-red-50" : "border-blue-300 bg-blue-50"}`}>
-              <CardContent className="p-3 sm:p-4">
-                <div className="text-center">
-                  <div
-                    className={`text-2xl sm:text-3xl font-mono font-bold ${timeLeft < 300 ? "text-red-700" : "text-blue-700"}`}
-                  >
-                    {formatTime(timeLeft)}
+          {/* Main Question Area */}
+          <div className="lg:col-span-3">
+            <Card>
+              <CardContent className="p-6">
+                {/* Question Header */}
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center space-x-3">
+                    <Badge 
+                      variant="outline"
+                      className={`
+                        ${currentQ?.category === 'TWK' ? 'bg-blue-50 text-blue-700 border-blue-300' : ''}
+                        ${currentQ?.category === 'TIU' ? 'bg-green-50 text-green-700 border-green-300' : ''}
+                        ${currentQ?.category === 'TKP' ? 'bg-purple-50 text-purple-700 border-purple-300' : ''}
+                      `}
+                    >
+                      {currentQ?.category}
+                    </Badge>
+                    <span className="text-sm text-gray-600">
+                      {currentQ?.subcategory}
+                    </span>
+                    <Badge variant="secondary" className="text-xs">
+                      {currentQ?.difficulty}
+                    </Badge>
                   </div>
-                  <div className={`text-xs sm:text-sm ${timeLeft < 300 ? "text-red-600" : "text-blue-600"}`}>
-                    Waktu tersisa
+
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="flag-question"
+                      checked={flagged.has(currentQuestion)}
+                      onCheckedChange={handleToggleFlag}
+                    />
+                    <label htmlFor="flag-question" className="text-sm text-gray-600">
+                      Ragu-ragu
+                    </label>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
 
-            {/* Progress Summary */}
-            <Card>
-              <CardContent className="p-3 sm:p-4">
-                <h3 className="font-semibold mb-3 text-sm sm:text-base">Progress Pengerjaan</h3>
-                <div className="space-y-2 text-xs sm:text-sm">
-                  <div className="flex justify-between">
-                    <span>Dijawab:</span>
-                    <span className="font-semibold text-green-600">{answeredCount}/110</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Ragu-ragu:</span>
-                    <span className="font-semibold text-yellow-600">{doubtfulCount}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Belum dijawab:</span>
-                    <span className="font-semibold text-gray-600">{110 - answeredCount}</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                {/* Question */}
+                <div className="mb-8">
+                  <h2 className="text-lg leading-relaxed mb-6">
+                    <span className="font-medium text-gray-800">
+                      {currentQ?.number}. {currentQ?.question_text}
+                    </span>
+                  </h2>
 
-            {/* Question Navigation Grid */}
-            <Card>
-              <CardContent className="p-3 sm:p-4">
-                <h3 className="font-semibold mb-3 text-sm sm:text-base">Navigasi Soal</h3>
-                <div className="grid grid-cols-8 sm:grid-cols-10 lg:grid-cols-5 gap-1 sm:gap-2 mb-4">
-                  {sampleQuestions.map((_, index) => {
-                    const status = getQuestionStatus(index)
-                    return (
-                      <button
-                        key={index}
-                        onClick={() => goToQuestion(index)}
-                        className={`w-8 h-8 sm:w-10 sm:h-10 text-xs sm:text-sm font-semibold rounded-lg border-2 transition-all ${
-                          status === "active"
-                            ? "border-red-500 bg-red-500 text-white"
-                            : status === "answered"
-                              ? "border-green-500 bg-green-500 text-white"
-                              : status === "doubtful"
-                                ? "border-yellow-500 bg-yellow-500 text-white"
-                                : "border-gray-300 bg-white text-gray-700 hover:border-blue-300"
-                        }`}
+                  {/* Answer Options */}
+                  <div className="space-y-3">
+                    {Object.entries(currentQ?.options || {}).map(([key, option]) => (
+                      <label
+                        key={key}
+                        className={`
+                          flex items-start space-x-3 p-4 rounded-lg border cursor-pointer transition-colors
+                          ${answers[currentQuestion] === key
+                            ? "bg-blue-50 border-blue-300 text-blue-900"
+                            : "bg-white border-gray-200 hover:bg-gray-50"
+                          }
+                        `}
                       >
-                        {index + 1}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                {/* Legend */}
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-3 h-3 sm:w-4 sm:h-4 bg-green-500 rounded"></div>
-                    <span>Dijawab</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-3 h-3 sm:w-4 sm:h-4 bg-yellow-500 rounded"></div>
-                    <span>Ragu-ragu</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-3 h-3 sm:w-4 sm:h-4 bg-red-500 rounded"></div>
-                    <span>Aktif</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-3 h-3 sm:w-4 sm:h-4 bg-white border-2 border-gray-300 rounded"></div>
-                    <span>Belum dijawab</span>
+                        <input
+                          type="radio"
+                          name={`question-${currentQ?.id}`}
+                          value={key}
+                          checked={answers[currentQuestion] === key}
+                          onChange={() => handleAnswerSelect(key)}
+                          className="mt-1 text-blue-600"
+                        />
+                        <div className="flex-1">
+                          <div className="font-medium mb-1">{key}.</div>
+                          <div className="text-gray-700 leading-relaxed">{option}</div>
+                        </div>
+                      </label>
+                    ))}
                   </div>
                 </div>
-              </CardContent>
-            </Card>
 
-            {/* End Exam Button */}
-            <Card className="border-orange-300 bg-orange-50">
-              <CardContent className="p-3 sm:p-4">
-                <Button
-                  variant="destructive"
-                  className="w-full text-sm sm:text-base"
-                  onClick={() => setShowEndDialog(true)}
-                  size="sm"
-                >
-                  <AlertTriangle className="h-4 w-4 mr-2" />
-                  Akhiri Ujian
-                </Button>
+                {/* Navigation Buttons */}
+                <div className="flex justify-between pt-6 border-t">
+                  <Button
+                    variant="outline"
+                    onClick={handlePrevious}
+                    disabled={currentQuestion === 0}
+                  >
+                    Sebelumnya
+                  </Button>
+
+                  <div className="flex space-x-2">
+                    {currentQuestion === questions.length - 1 ? (
+                      <Button
+                        onClick={() => setShowSubmitDialog(true)}
+                        className="bg-green-600 hover:bg-green-700"
+                      >
+                        Selesai Ujian
+                      </Button>
+                    ) : (
+                      <Button onClick={handleNext}>
+                        Selanjutnya
+                      </Button>
+                    )}
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>
         </div>
       </div>
 
-      {/* End Exam Confirmation Dialog */}
-      <Dialog open={showEndDialog} onOpenChange={setShowEndDialog}>
+      {/* Submit Confirmation Dialog */}
+      <Dialog open={showSubmitDialog} onOpenChange={setShowSubmitDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center space-x-2">
               <AlertTriangle className="h-5 w-5 text-orange-500" />
-              <span>Konfirmasi Akhiri Ujian</span>
+              <span>Konfirmasi Selesai Ujian</span>
             </DialogTitle>
             <DialogDescription className="text-left space-y-2">
-              <p>Apakah Anda yakin ingin mengakhiri ujian?</p>
-              <div className="bg-gray-50 p-3 rounded-lg text-sm">
-                <div className="flex justify-between mb-1">
-                  <span>Soal dijawab:</span>
-                  <span className="font-semibold">{answeredCount}/110</span>
-                </div>
-                <div className="flex justify-between mb-1">
-                  <span>Soal ragu-ragu:</span>
-                  <span className="font-semibold">{doubtfulCount}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Waktu tersisa:</span>
-                  <span className="font-semibold">{formatTime(timeLeft)}</span>
+              <p>Apakah Anda yakin ingin menyelesaikan ujian?</p>
+              <div className="bg-gray-50 p-3 rounded text-sm">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>Soal dijawab: <strong>{answeredCount}</strong></div>
+                  <div>Soal ragu-ragu: <strong>{flaggedCount}</strong></div>
+                  <div>Belum dijawab: <strong>{questions.length - answeredCount}</strong></div>
+                  <div>Waktu tersisa: <strong>{formatTime(timeLeft)}</strong></div>
                 </div>
               </div>
-              <p className="text-red-600 text-sm">
-                ⚠️ Setelah mengakhiri ujian, Anda tidak dapat mengubah jawaban lagi.
+              <p className="text-orange-600 font-medium">
+                Setelah dikonfirmasi, Anda tidak dapat mengubah jawaban lagi.
               </p>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col sm:flex-row gap-2">
-            <Button variant="outline" onClick={() => setShowEndDialog(false)} className="w-full sm:w-auto">
+            <Button
+              variant="outline"
+              onClick={() => setShowSubmitDialog(false)}
+              className="w-full sm:w-auto"
+            >
               Batal
             </Button>
-            <Button variant="destructive" onClick={handleSubmitExam} className="w-full sm:w-auto">
-              <CheckCircle className="h-4 w-4 mr-2" />
-              Ya, Akhiri Ujian
+            <Button
+              onClick={handleSubmitExam}
+              className="w-full sm:w-auto bg-green-600 hover:bg-green-700"
+            >
+              Ya, Selesaikan Ujian
             </Button>
           </DialogFooter>
         </DialogContent>

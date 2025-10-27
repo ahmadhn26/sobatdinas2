@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -16,22 +16,69 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 
+interface TryoutData {
+  id: string
+  name: string
+  description: string
+  package: string
+  duration: number
+  totalQuestions: number
+  twkQuestions: number
+  tiuQuestions: number
+  tkpQuestions: number
+  isCompleted: boolean
+  attempts: number
+  maxAttempts: number
+  packageFeatures?: string[]
+}
+
 export default function TryoutDetailPage({ params }: { params: { id: string } }) {
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
+  const [tryoutData, setTryoutData] = useState<TryoutData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  // Sample tryout data
-  const tryoutData = {
-    id: params.id,
-    name: "Tryout SKD #6",
-    package: "Paket Rekomendasi",
-    duration: 100,
-    totalQuestions: 110,
-    twkQuestions: 30,
-    tiuQuestions: 35,
-    tkpQuestions: 45,
-    isCompleted: false,
-    attempts: 0,
-    maxAttempts: 1,
+  useEffect(() => {
+    const fetchTryoutData = async () => {
+      try {
+        const response = await fetch(`/api/tryout/${params.id}`)
+        if (!response.ok) {
+          throw new Error('Tryout tidak ditemukan')
+        }
+        const data = await response.json()
+        setTryoutData(data)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Terjadi kesalahan')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchTryoutData()
+  }, [params.id])
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Memuat data tryout...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error || !tryoutData) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-red-600 text-lg mb-4">{error || 'Tryout tidak ditemukan'}</div>
+          <Button asChild>
+            <Link href="/dashboard">Kembali ke Dashboard</Link>
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -66,7 +113,7 @@ export default function TryoutDetailPage({ params }: { params: { id: string } })
                 {tryoutData.package}
               </Badge>
             </div>
-            <p className="text-gray-600">Persiapan Tryout SKD dengan sistem CAT seperti ujian sesungguhnya</p>
+            <p className="text-gray-600">{tryoutData.description || "Persiapan Tryout SKD dengan sistem CAT seperti ujian sesungguhnya"}</p>
           </div>
 
           <div className="grid gap-8 lg:grid-cols-3">
